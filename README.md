@@ -32,6 +32,8 @@ The app is a static site. Create a public GitHub repository, upload this folder 
 - Focus timer with plant-a-tree growth stages, sprout → mature
 - 3D-style grass diorama — a raised grassy plot with soil bank, mown bands, flowers and soft shadows
 - Volumetric tree shading, cast shadows and grass tufts; existing trees keep their place
+- Arrange mode — drag trees onto a three-column grid; drop one onto another tree to swap spots
+- Tree size varies by species and focus length, so longer sessions grow larger trees
 - Immersive full-screen focus mode — just the timer, the tree, and a quiet “Give up”
 - Leaving the app during a session withers the tree (strict mode kills instantly)
 - 12 original tree species, unlockable with coins
@@ -47,7 +49,9 @@ The app is a static site. Create a public GitHub repository, upload this folder 
 index.html            app shell
 css/style.css         design system + layouts
 js/trees.js           12 original SVG tree species
-js/app.js             state, timer engine, views, achievements
+js/trees-shade.js     baked radial foliage shading and trunk light
+js/scenery.js         grass plot, meadow and tuft SVGs
+js/app.js             state, timer engine, views, achievements, grid arrangement
 manifest.webmanifest  PWA manifest
 sw.js                 offline cache
 icons/                icon.svg + generated PNGs

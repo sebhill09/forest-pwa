@@ -1015,7 +1015,7 @@ body.immersive .immersive-screen .scene {
   pointer-events: none;
 }
 .meadow-tree {
-  width: 112px;
+  width: 104px;
   filter: drop-shadow(0 14px 11px rgba(30, 70, 50, .20));
 }
 .meadow-art { position: relative; display: block; z-index: 2; }
@@ -1109,3 +1109,75 @@ body.immersive .immersive-screen .scene {
 .shop-card .shop-art svg,
 .result-art svg,
 .sheet-detail-art svg { position: relative; z-index: 1; }
+
+/* ---------- forest grid & arrange mode ---------- */
+.head-actions { display: flex; align-items: center; gap: 7px; flex: none; }
+.arrange-pill {
+  background: var(--mint-2);
+  border-color: transparent;
+  color: var(--green-800);
+  font-size: 11px;
+  padding: 0 12px;
+}
+.arrange-pill.active {
+  background: var(--green-800);
+  border-color: var(--green-800);
+  color: #F7F4E9;
+}
+.arrange-note {
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: 16px;
+  background: var(--mint-2);
+  color: var(--green-800);
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.arrange-note svg { width: 15px; height: 15px; flex: none; margin-top: 1px; opacity: .78; }
+.arrange-note b { font-weight: 800; }
+
+.grid-cell {
+  position: absolute;
+  height: 140px;
+  z-index: 2;
+  box-sizing: border-box;
+  border: 1.5px dashed rgba(255, 255, 255, .52);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, .045);
+  pointer-events: none;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.grid-cell::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .45);
+  transform: translateX(-50%);
+}
+.grid-cell.over {
+  background: rgba(255, 255, 255, .22);
+  border-color: rgba(255, 255, 255, .95);
+  box-shadow: inset 0 0 0 2px rgba(62, 122, 85, .18);
+}
+.meadow.arrange .meadow-tree {
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: left .18s ease, top .18s ease, transform .18s ease;
+}
+.meadow-tree.dragging {
+  cursor: grabbing;
+  transition: none !important;
+  z-index: 9999 !important;
+  filter: drop-shadow(0 22px 18px rgba(20, 55, 32, .30));
+}
+.meadow-tree.dragging .meadow-shadow { opacity: .55; }

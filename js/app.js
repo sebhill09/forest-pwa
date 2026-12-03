@@ -7,7 +7,7 @@
 
   /* ---------------- constants & utilities ---------------- */
   const STORAGE_KEY = 'forest.pwa.v1';
-  const APP_VERSION = '1.1.0';
+  const APP_VERSION = '1.2.0';
   const DURATIONS = [10, 25, 45, 60, 90];
   const DEFAULT_TAG_SUGGESTIONS = ['Study', 'Work', 'Reading', 'Creative'];
 
@@ -22,6 +22,11 @@
   const speciesList = () => (Array.isArray(window.TREE_SPECIES) ? window.TREE_SPECIES : []);
   const getSpecies = (id) => speciesList().find((s) => s.id === id) || speciesList()[0] || null;
   const SCENERY = window.SCENERY || {};
+  const GRID = { cols: 3, top: 84, step: 150, cellH: 140, box: 135.2, xs: [16.7, 50, 83.3] };
+  const SPECIES_SIZE = {
+    oak: 1, pine: 1.02, maple: 0.96, birch: 0.9, cherry: 0.94, willow: 1.05,
+    baobab: 0.92, palm: 1, bamboo: 0.88, cactus: 0.8, sequoia: 1.1, bonsai: 0.68
+  };
 
   const fmtClock = (totalSec) => {
     const s = Math.max(0, Math.ceil(Number(totalSec) || 0));
@@ -51,6 +56,14 @@
     }
     return Math.abs(h);
   };
+
+  function treeScale(session) {
+    const species = SPECIES_SIZE[session.species] ?? 1;
+    const mins = clamp(Number(session.minutes) || 25, 1, 120);
+    const duration = 0.9 + (Math.min(mins, 90) / 90) * 0.18;
+    const jitter = 0.97 + (hash(session.id + 'size') % 7) / 100;
+    return clamp(species * duration * jitter, 0.58, 1.26);
+  }
 
   function greeting() {
     const h = new Date().getHours();
@@ -159,6 +172,69 @@
     } catch (e) { /* private mode */ }
   }
 
+  const gridKey = (g) => `${g.r}:${g.c}`;
+  const validGrid = (g) => g && Number.isInteger(g.c) && Number.isInteger(g.r) &&
+    g.c >= 0 && g.c < GRID.cols && g.r >= 0 && g.r < 1000;
+
+  /* Existing forests predate the grid. Keep every tree, add positions once. */
+  function ensureGrid() {
+    const sorted = [...state.sessions].sort((a, b) => a.endedAt - b.endedAt);
+    if (!sorted.length) return false;
+    const occupied = new Map();
+    let changed = false;
+
+    for (const s of sorted) {
+      if (!validGrid(s.grid)) {
+        if (s.grid) changed = true;
+        delete s.grid;
+        continue;
+      }
+      const key = gridKey(s.grid);
+      if (occupied.has(key)) {
+        delete s.grid;
+        changed = true;
+      } else {
+        occupied.set(key, s);
+      }
+    }
+
+    const unplaced = sorted.filter((s) => !validGrid(s.grid));
+    if (unplaced.length) {
+      if (!occupied.size) {
+        const n = sorted.length;
+        unplaced.forEach((s, i) => {
+          let c;
+          let r;
+          if (n === 1) { c = 1; r = 0; }
+          else if (n === 2) { c = [0, 2][i]; r = 0; }
+          else { c = i % GRID.cols; r = Math.floor(i / GRID.cols); }
+          s.grid = { c, r };
+          occupied.set(gridKey(s.grid), s);
+          changed = true;
+        });
+      } else {
+        let maxRow = Math.max(...[...occupied.values()].map((s) => s.grid.r));
+        for (const s of unplaced) {
+          let r = maxRow;
+          let c = 0;
+          while (c < GRID.cols && occupied.has(`${r}:${c}`)) c++;
+          if (c >= GRID.cols) {
+            r += 1;
+            c = 0;
+            while (occupied.has(`${r}:${c}`)) c++;
+            maxRow = Math.max(maxRow, r);
+          }
+          s.grid = { c, r };
+          occupied.set(gridKey(s.grid), s);
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) save();
+    return changed;
+  }
+
   /* ---------------- ui state ---------------- */
   const ui = {
     tab: 'focus',
@@ -167,7 +243,8 @@
     tag: '',
     sheet: null,
     result: null,
-    hiddenAt: null
+    hiddenAt: null,
+    arrange: false
   };
 
   let ticker = null;
@@ -175,6 +252,7 @@
   let deferredPrompt = null;
   let toastTimer = null;
   let audioCtx = null;
+  let gridDrag = null;
 
   /* ---------------- derived stats ---------------- */
   function totalMinutes(st) {
@@ -405,6 +483,7 @@
 
     const newly = checkAchievements(session);
     session.coins = state.coins - before;
+    ensureGrid();
 
     save();
     stopTicker();
@@ -574,31 +653,37 @@
   }
 
   /* ---------------- render: forest ---------------- */
+  function gridCellsHTML(maxRow) {
+    let html = '';
+    const width = (100 / GRID.cols).toFixed(3);
+    for (let r = 0; r < maxRow + 2; r++) {
+      for (let c = 0; c < GRID.cols; c++) {
+        const left = (c * 100 / GRID.cols).toFixed(3);
+        html += `<div class="grid-cell" data-cell="${r}-${c}" style="left:calc(${left}% + 5px);top:${GRID.top + r * GRID.step}px;width:calc(${width}% - 10px)"></div>`;
+      }
+    }
+    return html;
+  }
+
   function forestView() {
+    ensureGrid();
     const trees = [...state.sessions].sort((a, b) => a.endedAt - b.endedAt);
     const total = totalMinutes(state);
-    let maxY = 120;
-    const items = trees.map((s, i) => {
+    const arrange = !!ui.arrange;
+    const maxRow = trees.reduce((m, s) => Math.max(m, s.grid ? s.grid.r : 0), 0);
+    const meadowHeight = arrange
+      ? Math.max(440, GRID.top + (maxRow + 2) * GRID.step + 24)
+      : Math.max(400, GRID.top + (maxRow + 1) * GRID.step + 44);
+
+    const items = trees.map((s) => {
       const sp = getSpecies(s.species);
       if (!sp) return '';
-      const row = Math.floor(i / 3);
-      const col = i % 3;
-      const jitterX = (hash(s.id + 'x') % 11) - 5;
-      const jitterY = (hash(s.id + 'y') % 16) - 8;
-      const x = trees.length === 1
-        ? 50
-        : trees.length === 2
-          ? [31, 69][i]
-          : clamp([17, 50, 83][col] + jitterX * 1.4, 12, 88);
-      const y = 92 + row * 138 + jitterY;
-      maxY = Math.max(maxY, y);
-      const perspective = trees.length === 1
-        ? 0.98
-        : trees.length === 2
-          ? 0.86
-          : 0.58 + Math.min(row, 4) * 0.18;
-      const sc = clamp(perspective + ((hash(s.id + 's') % 7) / 100), 0.56, 1.06);
-      return `<button class="meadow-tree" style="left:${x.toFixed(1)}%;top:${y}px;--ms:${sc.toFixed(2)};z-index:${Math.round(y)}" data-action="tree" data-id="${esc(s.id)}" aria-label="${esc(sp.name)} planted ${esc(shortDate(s.endedAt))}">
+      const g = s.grid || { c: 1, r: 0 };
+      const gridTop = GRID.top + g.r * GRID.step;
+      const x = GRID.xs[g.c] ?? 50;
+      const sc = treeScale(s);
+      const label = `${arrange ? 'Move ' : ''}${esc(sp.name)} planted ${esc(shortDate(s.endedAt))}`;
+      return `<button class="meadow-tree" style="left:${x}%;top:${gridTop + 2}px;--ms:${sc.toFixed(2)};z-index:${gridTop + GRID.cellH}" data-action="tree" data-id="${esc(s.id)}" aria-label="${label}">
         <span class="meadow-shadow" aria-hidden="true"></span>
         <span class="meadow-art">${sp.svg}</span>
         <span class="meadow-tuft" aria-hidden="true">${SCENERY.tuft || ''}</span>
@@ -625,14 +710,19 @@
     return `<section class="screen forest-screen">
       <div class="head-row">
         <div>
-          <h1>Your forest</h1>
-          <p>${trees.length} ${trees.length === 1 ? 'tree' : 'trees'} · ${fmtShort(total)} focused</p>
+          <h1>${arrange ? 'Arrange' : 'Your forest'}</h1>
+          <p>${trees.length} ${trees.length === 1 ? 'tree' : 'trees'}${arrange ? ' · drag to move' : ' · ' + fmtShort(total) + ' focused'}</p>
         </div>
-        <button class="pill amber" data-action="tab" data-tab="shop" aria-label="Coins — open tree shop">${ICON.coin}${state.coins}</button>
+        <div class="head-actions">
+          <button class="pill amber" data-action="tab" data-tab="shop" aria-label="Coins — open tree shop">${ICON.coin}${state.coins}</button>
+          ${trees.length ? `<button class="pill arrange-pill${arrange ? ' active' : ''}" data-action="arrange" aria-pressed="${arrange}">${arrange ? 'Done' : 'Arrange'}</button>` : ''}
+        </div>
       </div>
+      ${arrange ? `<div class="arrange-note">${ICON.info}<div><b>Drag a tree</b> to a grid spot. Drop it on another tree to swap their places.</div></div>` : ''}
       ${trees.length
-        ? `<div class="meadow" id="meadow" style="height:${Math.max(400, maxY + 185)}px">
+        ? `<div class="meadow${arrange ? ' arrange' : ''}" id="meadow" style="height:${meadowHeight}px">
             ${SCENERY.meadow || ''}
+            ${arrange ? gridCellsHTML(maxRow) : ''}
             ${items}
           </div>`
         : `<div class="empty">
@@ -642,9 +732,56 @@
             <button class="btn-primary" data-action="tab" data-tab="focus">Plant your first tree</button>
           </div>`
       }
-      ${recentHTML}
-      ${trees.length ? `<button class="fab" data-action="tab" data-tab="focus" aria-label="Plant another tree">+</button>` : ''}
+      ${arrange ? '' : recentHTML}
+      ${trees.length && !arrange ? `<button class="fab" data-action="tab" data-tab="focus" aria-label="Plant another tree">+</button>` : ''}
     </section>`;
+  }
+
+  /* ---------------- arrange grid ---------------- */
+  function gridCellFromPoint(clientX, clientY) {
+    const meadow = el('#meadow');
+    if (!meadow) return null;
+    const rect = meadow.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    if (x < 0 || x > rect.width || y < 0 || y > rect.height) return null;
+    const maxRow = state.sessions.reduce((m, s) => Math.max(m, s.grid ? s.grid.r : 0), 0);
+    return {
+      c: clamp(Math.floor(x / (rect.width / GRID.cols)), 0, GRID.cols - 1),
+      r: clamp(Math.floor((y - GRID.top) / GRID.step), 0, maxRow + 1)
+    };
+  }
+
+  function clearGridOver() {
+    document.querySelectorAll('.grid-cell.over').forEach((cell) => cell.classList.remove('over'));
+  }
+
+  function moveTreeTo(id, c, r) {
+    ensureGrid();
+    const s = state.sessions.find((x) => x.id === id);
+    if (!s) return;
+    const from = s.grid ? { c: s.grid.c, r: s.grid.r } : null;
+    if (from && from.c === c && from.r === r) {
+      render();
+      return;
+    }
+    const occupant = state.sessions.find((o) => o !== s && o.grid && o.grid.c === c && o.grid.r === r);
+    if (occupant && from) occupant.grid = { c: from.c, r: from.r };
+    s.grid = { c, r };
+    save();
+    render();
+  }
+
+  function finishGridDrag(event, commit) {
+    const drag = gridDrag;
+    if (!drag) return;
+    gridDrag = null;
+    clearGridOver();
+    try { drag.btn.releasePointerCapture(drag.pointerId); } catch (e) {}
+    drag.btn.classList.remove('dragging');
+    const cell = commit ? gridCellFromPoint(event.clientX - drag.offsetX, event.clientY - drag.offsetY) : null;
+    if (cell && drag.moved) moveTreeTo(drag.id, cell.c, cell.r);
+    else render();
   }
 
   /* ---------------- render: shop ---------------- */
@@ -1074,12 +1211,20 @@
           toast('Your tree needs you. Finish or give up first.', 'warn');
           return;
         }
+        ui.arrange = false;
         ui.tab = btn.dataset.tab || 'focus';
         ui.sheet = null;
         render();
         const view = el('#view');
         if (view) view.scrollTop = 0;
-        if (ui.tab === 'forest') scrollForestBottom();
+        break;
+      }
+      case 'arrange': {
+        ui.arrange = !ui.arrange;
+        ui.sheet = null;
+        render();
+        const view = el('#view');
+        if (view) view.scrollTop = 0;
         break;
       }
       case 'select-species': {
@@ -1134,6 +1279,7 @@
         break;
       }
       case 'tree': {
+        if (ui.arrange) break;
         ui.sheet = { type: 'tree', id: btn.dataset.id };
         renderLayers();
         break;
@@ -1159,6 +1305,7 @@
       }
       case 'result-forest': {
         ui.result = null;
+        ui.arrange = false;
         ui.tab = 'forest';
         render();
         scrollForestBottom();
@@ -1215,6 +1362,65 @@
     handleAction(btn.dataset.action, btn, event);
   });
 
+  document.addEventListener('pointerdown', (event) => {
+    if (!ui.arrange || gridDrag) return;
+    if (event.button && event.button !== 0) return;
+    const btn = event.target instanceof Element ? event.target.closest('.meadow-tree') : null;
+    const meadow = el('#meadow');
+    if (!btn || !meadow) return;
+    const id = btn.dataset.id;
+    if (!state.sessions.some((s) => s.id === id)) return;
+    event.preventDefault();
+    const rect = btn.getBoundingClientRect();
+    gridDrag = {
+      id,
+      btn,
+      meadow,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      offsetX: event.clientX - (rect.left + rect.width / 2),
+      offsetY: event.clientY - rect.bottom,
+      moved: false
+    };
+    btn.classList.add('dragging');
+    btn.style.zIndex = '9999';
+    try { btn.setPointerCapture(event.pointerId); } catch (e) {}
+  }, { passive: false });
+
+  document.addEventListener('pointermove', (event) => {
+    if (!gridDrag || event.pointerId !== gridDrag.pointerId) return;
+    const dx = event.clientX - gridDrag.startX;
+    const dy = event.clientY - gridDrag.startY;
+    if (!gridDrag.moved) {
+      if (Math.hypot(dx, dy) < 5) return;
+      gridDrag.moved = true;
+    }
+    event.preventDefault();
+    const ms = gridDrag.btn.style.getPropertyValue('--ms') || '1';
+    gridDrag.btn.style.transform = `translate(calc(-50% + ${dx}px), ${dy}px) scale(${ms})`;
+    clearGridOver();
+    const cell = gridCellFromPoint(event.clientX - gridDrag.offsetX, event.clientY - gridDrag.offsetY);
+    if (cell) {
+      const cellEl = document.querySelector(`.grid-cell[data-cell="${cell.r}-${cell.c}"]`);
+      if (cellEl) cellEl.classList.add('over');
+    }
+  }, { passive: false });
+
+  document.addEventListener('pointerup', (event) => {
+    if (!gridDrag || event.pointerId !== gridDrag.pointerId) return;
+    finishGridDrag(event, true);
+  });
+
+  document.addEventListener('pointercancel', (event) => {
+    if (!gridDrag || event.pointerId !== gridDrag.pointerId) return;
+    finishGridDrag(event, false);
+  });
+
+  window.addEventListener('blur', () => {
+    if (gridDrag) finishGridDrag({ clientX: 0, clientY: 0 }, false);
+  });
+
   document.addEventListener('input', (event) => {
     const target = event.target;
     if (target && target.id === 'tag-input') {
@@ -1263,6 +1469,7 @@
   });
 
   /* ---------------- boot ---------------- */
+  ensureGrid();
   if (resumedDeath) {
     const s = state._resumed;
     ui.result = {
@@ -1287,7 +1494,9 @@
       complete: completeSession,
       wither,
       render,
-      ui
+      ui,
+      moveTree: moveTreeTo,
+      ensureGrid
     };
   }
 })();
