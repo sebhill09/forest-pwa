@@ -1,10 +1,12 @@
 /* Forest PWA service worker — offline-first app shell */
-const CACHE = 'forest-pwa-v5';
+const CACHE = 'forest-pwa-v7';
 const ASSETS = [
   './',
   './index.html',
   './css/style.css',
   './js/trees.js',
+  './js/trees-shade.js',
+  './js/scenery.js',
   './js/app.js',
   './manifest.webmanifest',
   './icons/icon.svg',

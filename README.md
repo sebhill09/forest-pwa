@@ -30,6 +30,8 @@ The app is a static site. Create a public GitHub repository, upload this folder 
 ## Features
 
 - Focus timer with plant-a-tree growth stages, sprout → mature
+- 3D-style grass diorama — a raised grassy plot with soil bank, mown bands, flowers and soft shadows
+- Volumetric tree shading, cast shadows and grass tufts; existing trees keep their place
 - Immersive full-screen focus mode — just the timer, the tree, and a quiet “Give up”
 - Leaving the app during a session withers the tree (strict mode kills instantly)
 - 12 original tree species, unlockable with coins

@@ -7,7 +7,7 @@
 
   /* ---------------- constants & utilities ---------------- */
   const STORAGE_KEY = 'forest.pwa.v1';
-  const APP_VERSION = '1.0.0';
+  const APP_VERSION = '1.1.0';
   const DURATIONS = [10, 25, 45, 60, 90];
   const DEFAULT_TAG_SUGGESTIONS = ['Study', 'Work', 'Reading', 'Creative'];
 
@@ -21,6 +21,7 @@
   const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
   const speciesList = () => (Array.isArray(window.TREE_SPECIES) ? window.TREE_SPECIES : []);
   const getSpecies = (id) => speciesList().find((s) => s.id === id) || speciesList()[0] || null;
+  const SCENERY = window.SCENERY || {};
 
   const fmtClock = (totalSec) => {
     const s = Math.max(0, Math.ceil(Number(totalSec) || 0));
@@ -476,12 +477,18 @@
       <div class="cloud c1"></div>
       <div class="cloud c2"></div>
       ${HILLS}
+      <div class="grass-plot" aria-hidden="true">${SCENERY.plot || ''}</div>
       <div class="tree-slot" id="tree-slot" data-stage="${stage}">
+        <div class="tree-ground" aria-hidden="true"></div>
         <div class="seed">${SEED_SVG}</div>
         <div class="sprout">${SPROUT_SVG}</div>
         <div class="tree-scale" style="--tscale:${scale.toFixed(3)}">
-          <div class="tree-sway">${sp ? sp.svg : ''}</div>
+          <div class="tree-sway">
+            <div class="tree-shadow" aria-hidden="true">${sp ? sp.svg : ''}</div>
+            <div class="tree-main">${sp ? sp.svg : ''}</div>
+          </div>
         </div>
+        <div class="tree-tuft" aria-hidden="true">${SCENERY.tuft || ''}</div>
       </div>
       <div class="clock-wrap">
         <div class="clock" id="clock">${fmtClock(remain)}</div>
@@ -585,9 +592,17 @@
           : clamp([17, 50, 83][col] + jitterX * 1.4, 12, 88);
       const y = 92 + row * 138 + jitterY;
       maxY = Math.max(maxY, y);
-      const sc = 0.68 + ((hash(s.id + 's') % 20) / 100);
-      return `<button class="meadow-tree" style="left:${x.toFixed(1)}%;top:${y}px;--ms:${sc.toFixed(2)}" data-action="tree" data-id="${esc(s.id)}" aria-label="${esc(sp.name)} planted ${esc(shortDate(s.endedAt))}">
-        ${sp.svg}<span class="mt-label">${esc(shortDate(s.endedAt))}</span>
+      const perspective = trees.length === 1
+        ? 0.98
+        : trees.length === 2
+          ? 0.86
+          : 0.58 + Math.min(row, 4) * 0.18;
+      const sc = clamp(perspective + ((hash(s.id + 's') % 7) / 100), 0.56, 1.06);
+      return `<button class="meadow-tree" style="left:${x.toFixed(1)}%;top:${y}px;--ms:${sc.toFixed(2)};z-index:${Math.round(y)}" data-action="tree" data-id="${esc(s.id)}" aria-label="${esc(sp.name)} planted ${esc(shortDate(s.endedAt))}">
+        <span class="meadow-shadow" aria-hidden="true"></span>
+        <span class="meadow-art">${sp.svg}</span>
+        <span class="meadow-tuft" aria-hidden="true">${SCENERY.tuft || ''}</span>
+        <span class="mt-label">${esc(shortDate(s.endedAt))}</span>
       </button>`;
     }).join('');
 
@@ -616,8 +631,8 @@
         <button class="pill amber" data-action="tab" data-tab="shop" aria-label="Coins — open tree shop">${ICON.coin}${state.coins}</button>
       </div>
       ${trees.length
-        ? `<div class="meadow" id="meadow" style="height:${Math.max(360, maxY + 150)}px">
-            ${MEADOW_HILLS}
+        ? `<div class="meadow" id="meadow" style="height:${Math.max(400, maxY + 185)}px">
+            ${SCENERY.meadow || ''}
             ${items}
           </div>`
         : `<div class="empty">
