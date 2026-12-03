@@ -1,5 +1,5 @@
 /* Forest PWA service worker — offline-first app shell */
-const CACHE = 'forest-pwa-v9';
+const CACHE = 'forest-pwa-v10';
 const ASSETS = [
   './',
   './index.html',

@@ -239,5 +239,173 @@ window.SCENERY = (() => {
     <path d="M0 190C120 170 280 170 400 190L400 600L0 600Z" fill="none" stroke="#4A8349" stroke-width="8" opacity=".08"/>
   </svg>`;
 
-  return { plot, meadow, tuft };
+  const isoIsland = `<svg class="iso-svg" viewBox="0 0 400 340" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="isoGrass" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#A5D95F"/>
+        <stop offset=".48" stop-color="#79C243"/>
+        <stop offset="1" stop-color="#55A532"/>
+      </linearGradient>
+      <linearGradient id="isoGrassLight" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#C0E979"/>
+        <stop offset="1" stop-color="#7DC947"/>
+      </linearGradient>
+      <linearGradient id="isoEarth" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#9B6A3E"/>
+        <stop offset=".42" stop-color="#704727"/>
+        <stop offset="1" stop-color="#452817"/>
+      </linearGradient>
+      <linearGradient id="isoEarthDark" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#86582F"/>
+        <stop offset="1" stop-color="#3A2113"/>
+      </linearGradient>
+      <clipPath id="isoTopClip">
+        <path d="M200 26C262 54 346 112 384 148C346 184 262 242 200 270C138 242 54 184 16 148C54 112 138 54 200 26Z"/>
+      </clipPath>
+      <filter id="isoShadow" x="-30%" y="-60%" width="160%" height="220%">
+        <feGaussianBlur stdDeviation="7"/>
+      </filter>
+      <g id="isoTuft">
+        <path d="M0 0c-1-7-4-12-8-16m8 16c0-8 2-14 6-19m-6 19c-5-4-9-9-11-14" fill="none" stroke="#438E33" stroke-width="2" stroke-linecap="round"/>
+      </g>
+      <g id="isoDaisy">
+        <g fill="#FFFDF1">
+          <circle cx="0" cy="-5" r="3"/><circle cx="4.8" cy="-1.6" r="3"/><circle cx="3" cy="4.2" r="3"/>
+          <circle cx="-3" cy="4.2" r="3"/><circle cx="-4.8" cy="-1.6" r="3"/>
+        </g>
+        <circle r="2.6" fill="#F2C74F"/>
+      </g>
+      <g id="isoPink">
+        <g fill="#F3A7B9">
+          <circle cx="0" cy="-3.8" r="2.5"/><circle cx="3.8" cy="0" r="2.5"/><circle cx="0" cy="3.8" r="2.5"/><circle cx="-3.8" cy="0" r="2.5"/>
+        </g>
+        <circle r="1.8" fill="#FFE7A8"/>
+      </g>
+      <g id="isoCrystal">
+        <path d="M0-16 13-4 8 14 0 20-8 14-13-4Z" fill="#54C7AE"/>
+        <path d="M0-16 0 20-8 14-13-4Z" fill="#8CE4CF" opacity=".7"/>
+        <path d="M0-16 13-4 8 14 0 20Z" fill="#31A68F" opacity=".65"/>
+        <path d="M-6 2 0-7 6 2 0 8Z" fill="#DFFAEB" opacity=".5"/>
+      </g>
+    </defs>
+
+    <ellipse cx="200" cy="306" rx="174" ry="18" fill="#03140D" opacity=".55" filter="url(#isoShadow)"/>
+
+    <!-- extruded soil bank -->
+    <path d="M16 148C54 184 138 242 200 270L200 298C138 270 54 212 16 176Z" fill="url(#isoEarth)"/>
+    <path d="M384 148C346 184 262 242 200 270L200 298C262 270 346 212 384 176Z" fill="url(#isoEarthDark)"/>
+    <path d="M16 148C54 184 138 242 200 270C262 242 346 184 384 148L384 158C346 196 262 252 200 280C138 252 54 196 16 158Z" fill="#5B3820" opacity=".85"/>
+    <g fill="none" stroke="#3B2314" stroke-width="2.2" opacity=".38">
+      <path d="M36 166C76 200 142 248 200 276"/>
+      <path d="M364 166C324 200 258 248 200 276"/>
+      <path d="M48 184C92 216 150 256 200 286"/>
+      <path d="M352 184C308 216 250 256 200 286"/>
+    </g>
+    <g fill="#C08F5D" opacity=".28">
+      <ellipse cx="92" cy="232" rx="7" ry="3.5" transform="rotate(18 92 232)"/>
+      <ellipse cx="308" cy="228" rx="6" ry="3" transform="rotate(-16 308 228)"/>
+      <ellipse cx="248" cy="282" rx="7" ry="3" transform="rotate(-10 248 282)"/>
+      <ellipse cx="142" cy="272" rx="5" ry="2.4" transform="rotate(12 142 272)"/>
+    </g>
+    <g fill="none" stroke="#322013" stroke-width="2" stroke-linecap="round" opacity=".4">
+      <path d="M78 246c-8 7-14 11-23 13"/>
+      <path d="M318 244c8 7 15 10 24 12"/>
+    </g>
+
+    <!-- grass top -->
+    <path d="M200 26C262 54 346 112 384 148C346 184 262 242 200 270C138 242 54 184 16 148C54 112 138 54 200 26Z" fill="url(#isoGrass)"/>
+    <path d="M16 148C54 112 138 54 200 26C262 54 346 112 384 148C346 120 262 68 200 42C138 68 54 120 16 148Z" fill="url(#isoGrassLight)" opacity=".55"/>
+
+    <!-- mown bands and fine grass grain -->
+    <g clip-path="url(#isoTopClip)">
+      <path d="M38 132L200 44L244 66L82 154Z" fill="#FFF9D8" opacity=".10"/>
+      <path d="M76 178L238 74L282 96L120 206Z" fill="#FFF9D8" opacity=".08"/>
+      <path d="M122 226L284 108L328 130L166 254Z" fill="#FFF9D8" opacity=".07"/>
+      <path d="M200 270L384 148L384 160L200 282Z" fill="#2E7829" opacity=".12"/>
+      <g stroke="#4C9B38" stroke-width="1" opacity=".20">
+        <path d="M44 148L188 60"/><path d="M74 170L218 82"/><path d="M104 192L248 104"/>
+        <path d="M134 214L278 126"/><path d="M164 236L308 148"/><path d="M194 258L338 170"/>
+      </g>
+    </g>
+
+    <!-- scattered grass, flowers and crystals -->
+    <g clip-path="url(#isoTopClip)">
+      <g stroke="#438E33" stroke-width="1.8" stroke-linecap="round" fill="none" opacity=".55">
+        <use href="#isoTuft" x="64" y="164"/>
+        <use href="#isoTuft" x="112" y="128"/>
+        <use href="#isoTuft" x="158" y="92"/>
+        <use href="#isoTuft" x="214" y="84"/>
+        <use href="#isoTuft" x="270" y="116"/>
+        <use href="#isoTuft" x="316" y="156"/>
+        <use href="#isoTuft" x="92" y="206"/>
+        <use href="#isoTuft" x="148" y="232"/>
+        <use href="#isoTuft" x="210" y="238"/>
+        <use href="#isoTuft" x="264" y="208"/>
+        <use href="#isoTuft" x="300" y="188"/>
+        <use href="#isoTuft" x="182" y="166"/>
+        <use href="#isoTuft" x="236" y="154"/>
+        <use href="#isoTuft" x="132" y="178"/>
+        <use href="#isoTuft" x="72" y="144"/>
+        <use href="#isoTuft" x="328" y="142"/>
+      </g>
+
+      <!-- leafy bushes -->
+      <g fill="#4B9E35">
+        <circle cx="86" cy="152" r="15"/><circle cx="96" cy="145" r="13"/><circle cx="78" cy="143" r="11"/>
+        <circle cx="288" cy="120" r="14"/><circle cx="300" cy="128" r="12"/><circle cx="278" cy="132" r="10"/>
+        <circle cx="144" cy="214" r="13"/><circle cx="154" cy="207" r="11"/>
+        <circle cx="246" cy="226" r="12"/><circle cx="236" cy="218" r="10"/>
+      </g>
+      <g fill="#6BBE46">
+        <circle cx="82" cy="147" r="9"/><circle cx="94" cy="140" r="7"/>
+        <circle cx="292" cy="115" r="8"/><circle cx="282" cy="126" r="6"/>
+        <circle cx="146" cy="208" r="7"/><circle cx="242" cy="220" r="6"/>
+      </g>
+      <g fill="#FFFDF1" opacity=".95">
+        <circle cx="76" cy="149" r="2.2"/><circle cx="88" cy="141" r="2.2"/><circle cx="98" cy="150" r="2"/>
+        <circle cx="284" cy="116" r="2.2"/><circle cx="296" cy="124" r="2"/><circle cx="274" cy="130" r="2"/>
+        <circle cx="140" cy="210" r="2"/><circle cx="152" cy="204" r="1.8"/>
+        <circle cx="240" cy="222" r="2"/><circle cx="250" cy="218" r="1.8"/>
+      </g>
+
+      <use href="#isoDaisy" x="118" y="150"/>
+      <use href="#isoDaisy" x="166" y="114"/>
+      <use href="#isoDaisy" x="230" y="112"/>
+      <use href="#isoDaisy" x="316" y="166"/>
+      <use href="#isoDaisy" x="186" y="218"/>
+      <use href="#isoDaisy" x="110" y="196"/>
+      <use href="#isoPink" x="142" y="138"/>
+      <use href="#isoPink" x="208" y="140"/>
+      <use href="#isoPink" x="266" y="182"/>
+      <use href="#isoPink" x="162" y="244"/>
+      <use href="#isoPink" x="84" y="178"/>
+
+      <use href="#isoCrystal" transform="translate(74 186) scale(.85)" opacity=".95"/>
+      <use href="#isoCrystal" transform="translate(318 142) scale(.7)" opacity=".9"/>
+      <use href="#isoCrystal" transform="translate(274 228) scale(.55)" opacity=".85"/>
+
+      <g fill="#C9C3A7" opacity=".7">
+        <ellipse cx="196" cy="196" rx="8" ry="4" transform="rotate(-14 196 196)"/>
+        <ellipse cx="204" cy="199" rx="4" ry="2" fill="#9A9278" opacity=".7"/>
+        <ellipse cx="126" cy="142" rx="5" ry="2.6" transform="rotate(20 126 142)"/>
+        <ellipse cx="298" cy="196" rx="5" ry="2.4"/>
+      </g>
+
+      <!-- tiny blue flowers -->
+      <g fill="#86B9E8">
+        <circle cx="104" cy="130" r="2.4"/><circle cx="156" cy="172" r="2.2"/><circle cx="222" cy="188" r="2.3"/>
+        <circle cx="282" cy="160" r="2.2"/><circle cx="196" cy="126" r="2"/>
+      </g>
+    </g>
+
+    <!-- grass overhang on the two front edges -->
+    <path d="M16 148C54 184 138 242 200 270L200 279C136 251 50 192 12 156Z" fill="#4C9A34"/>
+    <path d="M384 148C346 184 262 242 200 270L200 279C264 251 350 192 388 156Z" fill="#438E30"/>
+    <g stroke="#357B29" stroke-width="2.4" stroke-linecap="round" fill="none" opacity=".8">
+      <path d="M26 155l-4 9m14-5l-2 10m14-7l-3 9m14-7l-2 10m14-7l-3 9m14-6l-2 10m14-7l-3 9m14-6l-2 9m14-6l-3 9m14-6l-2 9m14-5l-3 8m14-5l-2 9m14-5l-3 8"/>
+      <path d="M374 155l4 9m-14-5l2 10m-14-7l3 9m-14-7l2 10m-14-7l3 9m-14-6l2 10m-14-7l3 9m-14-6l2 9m-14-6l3 9m-14-6l2 9m-14-5l3 8m-14-5l2 9"/>
+    </g>
+  </svg>`;
+
+  return { plot, meadow, tuft, isoIsland };
 })();

@@ -30,9 +30,10 @@ The app is a static site. Create a public GitHub repository, upload this folder 
 ## Features
 
 - Focus timer with plant-a-tree growth stages, sprout → mature
-- 3D-style grass diorama — a raised grassy plot with soil bank, mown bands, flowers and soft shadows
-- Volumetric tree shading, cast shadows and grass tufts; existing trees keep their place
-- Arrange mode — drag trees onto a three-column grid; drop one onto another tree to swap spots
+- 3D isometric grass diorama — a floating grassy island with a thick soil bank, mown bands, flowers, crystals and soft shadows
+- Volumetric tree shading, cast shadows and grass tufts; trees sit at their own spot on the island
+- Arrange mode — drag trees between isometric plots; drop one onto another tree to swap spots
+- The island grid grows as your forest grows, keeping every tree visible and reachable
 - Tree size varies by species and focus length, so longer sessions grow larger trees
 - Immersive full-screen focus mode — just the timer, the tree, and a quiet “Give up”
 - Leaving the app during a session withers the tree (strict mode kills instantly)
@@ -50,7 +51,7 @@ index.html            app shell
 css/style.css         design system + layouts
 js/trees.js           12 original SVG tree species
 js/trees-shade.js     baked radial foliage shading and trunk light
-js/scenery.js         grass plot, meadow and tuft SVGs
+js/scenery.js         grass island, meadow and tuft SVGs
 js/app.js             state, timer engine, views, achievements, grid arrangement
 manifest.webmanifest  PWA manifest
 sw.js                 offline cache

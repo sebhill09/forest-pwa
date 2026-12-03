@@ -7,7 +7,7 @@
 
   /* ---------------- constants & utilities ---------------- */
   const STORAGE_KEY = 'forest.pwa.v1';
-  const APP_VERSION = '1.2.1';
+  const APP_VERSION = '1.3.0';
   const DURATIONS = [10, 25, 45, 60, 90];
   const DEFAULT_TAG_SUGGESTIONS = ['Study', 'Work', 'Reading', 'Creative'];
 
@@ -22,7 +22,14 @@
   const speciesList = () => (Array.isArray(window.TREE_SPECIES) ? window.TREE_SPECIES : []);
   const getSpecies = (id) => speciesList().find((s) => s.id === id) || speciesList()[0] || null;
   const SCENERY = window.SCENERY || {};
-  const GRID = { cols: 3, top: 84, step: 150, cellH: 140, box: 135.2, xs: [16.7, 50, 83.3] };
+  const ISO = { minN: 3, baseTop: 31, stepXMax: 40, stepYMax: 21 };
+  const gridSizeFor = (count) => Math.max(ISO.minN, Math.ceil(Math.sqrt(count)));
+  const isoPos = (c, r, n) => {
+    const stepX = ISO.stepXMax / Math.max(1, n - 1);
+    const stepY = ISO.stepYMax / Math.max(1, n - 1);
+    return { x: 50 + (c - r) * stepX, y: ISO.baseTop + (c + r) * stepY, stepX, stepY };
+  };
+  const isoTreeWidth = (n) => Math.max(30, 70 - n * 4.5);
   const SPECIES_SIZE = {
     oak: 1, pine: 1.02, maple: 0.96, birch: 0.9, cherry: 0.94, willow: 1.05,
     baobab: 0.92, palm: 1, bamboo: 0.88, cactus: 0.8, sequoia: 1.1, bonsai: 0.68
@@ -89,6 +96,7 @@
     coin: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.2" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.6v8.8M9.6 10.2c.5-.7 1.3-1 2.4-1 1.4 0 2.4.7 2.4 1.8 0 2.4-4.8 1.2-4.8 3.5 0 1.1 1 1.8 2.4 1.8 1.1 0 1.9-.3 2.4-1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
     flame: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12.4 3.2c2.3 3.4 4.8 5.4 4.8 8.9a5.2 5.2 0 0 1-10.4 0c0-1.8.9-3.2 2.1-4.9.7 1.6 1.6 2 2.6 1.4-.8-1.7-.5-3.7.9-5.4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`,
     sprout: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 21v-7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 14C7.8 14 5.4 11.4 5.4 8c3.9 0 6.6 1.8 6.6 6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 11c0-4.2 2.4-6.6 6.6-6.6 0 4.2-2.4 6.6-6.6 6.6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`,
+    tree: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 21v-5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 16.4c-4.2 0-6.7-2.6-6.7-6.1 3.9 0 6.7 1.9 6.7 6.1Z" fill="currentColor"/><path d="M12 12.2c0-4.1 2.5-6.7 6.7-6.7 0 4.1-2.5 6.7-6.7 6.7Z" fill="currentColor" opacity=".78"/></svg>`,
     tag: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 11V5a1 1 0 0 1 1-1h6l9 9-7 7-9-9Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="8.4" cy="8.4" r="1.35" fill="currentColor"/></svg>`,
     check: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     download: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 17v3h16v-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
@@ -113,7 +121,9 @@
     selected: 'oak',
     settings: { strict: false, sound: true, grace: 10 },
     achievements: [],
-    active: null
+    active: null,
+    layoutV: 2,
+    gridN: null
   };
 
   function freshState() {
@@ -144,6 +154,8 @@
       next.settings.grace = clamp(Number(raw.settings.grace) || 10, 3, 30);
     }
     if (Array.isArray(raw.achievements)) next.achievements = [...new Set(raw.achievements.filter((x) => typeof x === 'string'))];
+    next.layoutV = Number.isFinite(raw.layoutV) ? raw.layoutV : 1;
+    next.gridN = Number.isFinite(raw.gridN) ? raw.gridN : null;
     if (raw.active && Number.isFinite(raw.active.endsAt) && Number.isFinite(raw.active.startedAt) && raw.active.minutes > 0) {
       next.active = raw.active;
     }
@@ -174,17 +186,61 @@
 
   const gridKey = (g) => `${g.r}:${g.c}`;
   const validGrid = (g) => g && Number.isInteger(g.c) && Number.isInteger(g.r) &&
-    g.c >= 0 && g.c < GRID.cols && g.r >= 0 && g.r < 1000;
+    g.c >= 0 && g.c < 1000 && g.r >= 0 && g.r < 1000;
 
-  /* Existing forests predate the grid. Keep every tree, add positions once. */
+  function isoCellOrder(n, spread = false) {
+    const cells = [];
+    const mid = (n - 1) / 2;
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        cells.push({ c, r, d: (c - mid) ** 2 + (r - mid) ** 2 });
+      }
+    }
+    if (spread && cells.length > 6) {
+      return cells.sort((a, b) =>
+        (hash(`iso:${n}:${a.c}:${a.r}`) % 100003) - (hash(`iso:${n}:${b.c}:${b.r}`) % 100003)
+      );
+    }
+    return cells.sort((a, b) => a.d - b.d || (a.c + a.r) - (b.c + b.r) || a.c - b.c);
+  }
+
+  /* One-time migration from the old column forest into the isometric grid. */
+  function reflowForest() {
+    const sorted = [...state.sessions].sort((a, b) => a.endedAt - b.endedAt);
+    if (sorted.length) {
+      const n = gridSizeFor(sorted.length);
+      const cells = isoCellOrder(n, sorted.length >= 6);
+      sorted.forEach((s, i) => {
+        s.grid = { c: cells[i].c, r: cells[i].r };
+      });
+      state.gridN = n;
+    }
+    state.layoutV = 2;
+  }
+
+  /* Keep every tree; add missing positions and expand the square grid as needed. */
   function ensureGrid(persist = true) {
     const sorted = [...state.sessions].sort((a, b) => a.endedAt - b.endedAt);
     if (!sorted.length) return false;
+    const n = gridSizeFor(sorted.length);
+    const prevN = Number.isFinite(state.gridN) ? state.gridN : n;
     const occupied = new Map();
     let changed = false;
 
+    if (n > prevN) {
+      const shift = Math.ceil((n - prevN) / 2);
+      for (const s of sorted) {
+        if (validGrid(s.grid)) s.grid = { c: s.grid.c + shift, r: s.grid.r + shift };
+      }
+      changed = true;
+    }
+    if (state.gridN !== n) {
+      state.gridN = n;
+      changed = true;
+    }
+
     for (const s of sorted) {
-      if (!validGrid(s.grid)) {
+      if (!validGrid(s.grid) || s.grid.c >= n || s.grid.r >= n) {
         if (s.grid) changed = true;
         delete s.grid;
         continue;
@@ -200,35 +256,14 @@
 
     const unplaced = sorted.filter((s) => !validGrid(s.grid));
     if (unplaced.length) {
-      if (!occupied.size) {
-        const n = sorted.length;
-        unplaced.forEach((s, i) => {
-          let c;
-          let r;
-          if (n === 1) { c = 1; r = 0; }
-          else if (n === 2) { c = [0, 2][i]; r = 0; }
-          else { c = i % GRID.cols; r = Math.floor(i / GRID.cols); }
-          s.grid = { c, r };
-          occupied.set(gridKey(s.grid), s);
-          changed = true;
-        });
-      } else {
-        let maxRow = Math.max(...[...occupied.values()].map((s) => s.grid.r));
-        for (const s of unplaced) {
-          let r = maxRow;
-          let c = 0;
-          while (c < GRID.cols && occupied.has(`${r}:${c}`)) c++;
-          if (c >= GRID.cols) {
-            r += 1;
-            c = 0;
-            while (occupied.has(`${r}:${c}`)) c++;
-            maxRow = Math.max(maxRow, r);
-          }
-          s.grid = { c, r };
-          occupied.set(gridKey(s.grid), s);
-          changed = true;
-        }
-      }
+      const free = isoCellOrder(n, sorted.length >= 6).filter((cell) => !occupied.has(`${cell.r}:${cell.c}`));
+      unplaced.forEach((s, i) => {
+        const cell = free[i];
+        if (!cell) return;
+        s.grid = { c: cell.c, r: cell.r };
+        occupied.set(gridKey(s.grid), s);
+        changed = true;
+      });
     }
 
     if (changed && persist) save();
@@ -652,17 +687,41 @@
     </section>`;
   }
 
-  /* ---------------- render: forest ---------------- */
-  function gridCellsHTML(maxRow) {
+  /* ---------------- render: isometric forest ---------------- */
+  function isoCellsHTML(n) {
     let html = '';
-    const width = (100 / GRID.cols).toFixed(3);
-    for (let r = 0; r < maxRow + 2; r++) {
-      for (let c = 0; c < GRID.cols; c++) {
-        const left = (c * 100 / GRID.cols).toFixed(3);
-        html += `<div class="grid-cell" data-cell="${r}-${c}" style="left:calc(${left}% + 5px);top:${GRID.top + r * GRID.step}px;width:calc(${width}% - 10px)"></div>`;
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const pos = isoPos(c, r, n);
+        const w = Math.max(3.2, pos.stepX * 0.9);
+        const h = Math.max(2.8, pos.stepY * 1.25);
+        html += `<div class="iso-cell" data-cell="${c}-${r}" style="left:${pos.x.toFixed(2)}%;top:${pos.y.toFixed(2)}%;width:${w.toFixed(2)}%;height:${h.toFixed(2)}%"></div>`;
       }
     }
     return html;
+  }
+
+  function isoTreesHTML(trees, n, arrange) {
+    const sorted = [...trees].sort((a, b) => {
+      const ad = a.grid ? a.grid.c + a.grid.r : 0;
+      const bd = b.grid ? b.grid.c + b.grid.r : 0;
+      return ad - bd || (a.grid ? a.grid.c : 0) - (b.grid ? b.grid.c : 0);
+    });
+    return sorted.map((s) => {
+      const sp = getSpecies(s.species);
+      if (!sp) return '';
+      const g = s.grid || { c: 0, r: 0 };
+      const pos = isoPos(g.c, g.r, n);
+      const sc = treeScale(s);
+      const z = 100 + (g.c + g.r) * 10 + g.c;
+      const label = `${arrange ? 'Move ' : ''}${esc(sp.name)} planted ${esc(shortDate(s.endedAt))}`;
+      return `<button class="meadow-tree iso-tree" style="left:${pos.x.toFixed(2)}%;bottom:${(100 - pos.y).toFixed(2)}%;--ms:${sc.toFixed(2)};z-index:${z}" data-action="tree" data-id="${esc(s.id)}" aria-label="${label}">
+        <span class="meadow-shadow" aria-hidden="true"></span>
+        <span class="meadow-art">${sp.svg}</span>
+        <span class="meadow-tuft" aria-hidden="true">${SCENERY.tuft || ''}</span>
+        <span class="mt-label">${esc(shortDate(s.endedAt))}</span>
+      </button>`;
+    }).join('');
   }
 
   function forestView() {
@@ -670,42 +729,9 @@
     const trees = [...state.sessions].sort((a, b) => a.endedAt - b.endedAt);
     const total = totalMinutes(state);
     const arrange = !!ui.arrange;
-    const maxRow = trees.reduce((m, s) => Math.max(m, s.grid ? s.grid.r : 0), 0);
-    const meadowHeight = arrange
-      ? Math.max(440, GRID.top + (maxRow + 2) * GRID.step + 24)
-      : Math.max(400, GRID.top + (maxRow + 1) * GRID.step + 44);
-
-    const items = trees.map((s) => {
-      const sp = getSpecies(s.species);
-      if (!sp) return '';
-      const g = s.grid || { c: 1, r: 0 };
-      const gridTop = GRID.top + g.r * GRID.step;
-      const x = GRID.xs[g.c] ?? 50;
-      const sc = treeScale(s);
-      const label = `${arrange ? 'Move ' : ''}${esc(sp.name)} planted ${esc(shortDate(s.endedAt))}`;
-      return `<button class="meadow-tree" style="left:${x}%;top:${gridTop + 2}px;--ms:${sc.toFixed(2)};z-index:${gridTop + GRID.cellH}" data-action="tree" data-id="${esc(s.id)}" aria-label="${label}">
-        <span class="meadow-shadow" aria-hidden="true"></span>
-        <span class="meadow-art">${sp.svg}</span>
-        <span class="meadow-tuft" aria-hidden="true">${SCENERY.tuft || ''}</span>
-        <span class="mt-label">${esc(shortDate(s.endedAt))}</span>
-      </button>`;
-    }).join('');
-
-    const recent = [...state.sessions].sort((a, b) => b.endedAt - a.endedAt).slice(0, 4);
-    const recentHTML = recent.length
-      ? `<div class="card recent">
-          <div class="recent-head"><h2>Recently planted</h2><span>${trees.length} total</span></div>
-          ${recent.map((s) => {
-            const sp = getSpecies(s.species);
-            if (!sp) return '';
-            return `<button class="recent-row" data-action="tree" data-id="${esc(s.id)}">
-              <span class="rr-art">${sp.svg}</span>
-              <span class="rr-mid"><b>${esc(sp.name)}</b><i>${esc(shortDate(s.endedAt))}${s.tag ? ' · ' + esc(s.tag) : ''}</i></span>
-              <span class="rr-min">${fmtShort(s.minutes)}</span>
-            </button>`;
-          }).join('')}
-        </div>`
-      : '';
+    const n = gridSizeFor(trees.length);
+    const tw = isoTreeWidth(n);
+    const empty = !trees.length;
 
     return `<section class="screen forest-screen">
       <div class="head-row">
@@ -718,42 +744,50 @@
           ${trees.length ? `<button class="pill arrange-pill${arrange ? ' active' : ''}" data-action="arrange" aria-pressed="${arrange}">${arrange ? 'Done' : 'Arrange'}</button>` : ''}
         </div>
       </div>
-      ${arrange ? `<div class="arrange-note">${ICON.info}<div><b>Drag a tree</b> to a grid spot. Drop it on another tree to swap their places.</div></div>` : ''}
-      ${trees.length
-        ? `<div class="meadow${arrange ? ' arrange' : ''}" id="meadow" style="height:${meadowHeight}px">
-            ${SCENERY.meadow || ''}
-            ${arrange ? gridCellsHTML(maxRow) : ''}
-            ${items}
-          </div>`
-        : `<div class="empty">
-            <div class="empty-art">${EMPTY_ART}</div>
+      ${arrange ? `<div class="arrange-note">${ICON.info}<div><b>Drag a tree</b> to a plot. Drop it on another tree to swap their spots.</div></div>` : ''}
+      <div class="iso-stage">
+        <div class="iso-island${arrange ? ' arrange' : ''}" id="iso-island" style="--iso-tree-w:${tw.toFixed(1)}px">
+          ${SCENERY.isoIsland || ''}
+          ${arrange ? isoCellsHTML(n) : ''}
+          ${isoTreesHTML(trees, n, arrange)}
+          ${empty ? `<div class="iso-empty">
             <h2>Your forest is waiting</h2>
-            <p>Every focus session you finish plants a tree here. Stay with it and watch your meadow grow.</p>
-            <button class="btn-primary" data-action="tab" data-tab="focus">Plant your first tree</button>
-          </div>`
-      }
-      ${arrange ? '' : recentHTML}
-      ${trees.length && !arrange ? `<button class="fab" data-action="tab" data-tab="focus" aria-label="Plant another tree">+</button>` : ''}
+            <p>Plant your first tree and watch this island grow.</p>
+            <button class="btn-primary" data-action="tab" data-tab="focus">Plant a tree</button>
+          </div>` : ''}
+        </div>
+      </div>
+      <div class="overview-stats">
+        <div class="ov-mins">${Math.round(total)} <span>mins</span></div>
+        <div class="ov-counts">
+          <span class="ov-count" title="Trees in your forest"><span class="count-badge green">${ICON.tree}</span>${trees.length}</span>
+          <span class="ov-count" title="Real trees planted through the original Forest app"><span class="count-badge brown">${ICON.tree}</span>0</span>
+        </div>
+      </div>
     </section>`;
   }
 
   /* ---------------- arrange grid ---------------- */
-  function gridCellFromPoint(clientX, clientY) {
-    const meadow = el('#meadow');
-    if (!meadow) return null;
-    const rect = meadow.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
-    if (x < 0 || x > rect.width || y < 0 || y > rect.height) return null;
-    const maxRow = state.sessions.reduce((m, s) => Math.max(m, s.grid ? s.grid.r : 0), 0);
+  function isoCellFromPoint(clientX, clientY) {
+    const island = el('#iso-island');
+    if (!island) return null;
+    const rect = island.getBoundingClientRect();
+    const px = ((clientX - rect.left) / rect.width) * 100;
+    const py = ((clientY - rect.top) / rect.height) * 100;
+    if (px < 0 || px > 100 || py < 0 || py > 100) return null;
+    const n = gridSizeFor(state.sessions.length);
+    const stepX = ISO.stepXMax / Math.max(1, n - 1);
+    const stepY = ISO.stepYMax / Math.max(1, n - 1);
+    const dx = (px - 50) / stepX;
+    const dy = (py - ISO.baseTop) / stepY;
     return {
-      c: clamp(Math.floor(x / (rect.width / GRID.cols)), 0, GRID.cols - 1),
-      r: clamp(Math.floor((y - GRID.top) / GRID.step), 0, maxRow + 1)
+      c: clamp(Math.round((dx + dy) / 2), 0, n - 1),
+      r: clamp(Math.round((dy - dx) / 2), 0, n - 1)
     };
   }
 
   function clearGridOver() {
-    document.querySelectorAll('.grid-cell.over').forEach((cell) => cell.classList.remove('over'));
+    document.querySelectorAll('.iso-cell.over').forEach((cell) => cell.classList.remove('over'));
   }
 
   function renderKeepScroll() {
@@ -786,7 +820,7 @@
     clearGridOver();
     try { drag.btn.releasePointerCapture(drag.pointerId); } catch (e) {}
     drag.btn.classList.remove('dragging');
-    const cell = commit ? gridCellFromPoint(event.clientX - drag.offsetX, event.clientY - drag.offsetY) : null;
+    const cell = commit ? isoCellFromPoint(event.clientX - drag.offsetX, event.clientY - drag.offsetY) : null;
     if (cell && drag.moved) moveTreeTo(drag.id, cell.c, cell.r);
     else renderKeepScroll();
   }
@@ -1104,6 +1138,9 @@
     else html = focusView();
     view.innerHTML = html;
     document.body.classList.toggle('immersive', !!state.active);
+    document.body.classList.toggle('forest-mode', ui.tab === 'forest');
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.setAttribute('content', ui.tab === 'forest' && !state.active ? '#0B2F24' : '#F7F4E9');
 
     document.querySelectorAll('.tab').forEach((t) => {
       const on = t.dataset.tab === ui.tab;
@@ -1374,9 +1411,9 @@
   document.addEventListener('pointerdown', (event) => {
     if (!ui.arrange || gridDrag) return;
     if (event.button && event.button !== 0) return;
-    const btn = event.target instanceof Element ? event.target.closest('.meadow-tree') : null;
-    const meadow = el('#meadow');
-    if (!btn || !meadow) return;
+    const btn = event.target instanceof Element ? event.target.closest('.iso-tree') : null;
+    const island = el('#iso-island');
+    if (!btn || !island) return;
     const id = btn.dataset.id;
     if (!state.sessions.some((s) => s.id === id)) return;
     event.preventDefault();
@@ -1384,7 +1421,7 @@
     gridDrag = {
       id,
       btn,
-      meadow,
+      island,
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
@@ -1409,9 +1446,9 @@
     const ms = gridDrag.btn.style.getPropertyValue('--ms') || '1';
     gridDrag.btn.style.transform = `translate(calc(-50% + ${dx}px), ${dy}px) scale(${ms})`;
     clearGridOver();
-    const cell = gridCellFromPoint(event.clientX - gridDrag.offsetX, event.clientY - gridDrag.offsetY);
+    const cell = isoCellFromPoint(event.clientX - gridDrag.offsetX, event.clientY - gridDrag.offsetY);
     if (cell) {
-      const cellEl = document.querySelector(`.grid-cell[data-cell="${cell.r}-${cell.c}"]`);
+      const cellEl = document.querySelector(`.iso-cell[data-cell="${cell.c}-${cell.r}"]`);
       if (cellEl) cellEl.classList.add('over');
     }
   }, { passive: false });
@@ -1478,7 +1515,6 @@
   });
 
   /* ---------------- boot ---------------- */
-  ensureGrid();
   if (resumedDeath) {
     const s = state._resumed;
     ui.result = {
@@ -1487,6 +1523,13 @@
       reason: 'The app closed while your tree was growing. Focus sessions only count while Forest stays open.'
     };
     delete state._resumed;
+  }
+
+  if (state.layoutV < 2) {
+    reflowForest();
+    save();
+  } else {
+    ensureGrid();
   }
 
   render();
