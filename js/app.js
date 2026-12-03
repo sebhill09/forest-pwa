@@ -7,7 +7,7 @@
 
   /* ---------------- constants & utilities ---------------- */
   const STORAGE_KEY = 'forest.pwa.v1';
-  const APP_VERSION = '1.2.0';
+  const APP_VERSION = '1.2.1';
   const DURATIONS = [10, 25, 45, 60, 90];
   const DEFAULT_TAG_SUGGESTIONS = ['Study', 'Work', 'Reading', 'Creative'];
 
@@ -177,7 +177,7 @@
     g.c >= 0 && g.c < GRID.cols && g.r >= 0 && g.r < 1000;
 
   /* Existing forests predate the grid. Keep every tree, add positions once. */
-  function ensureGrid() {
+  function ensureGrid(persist = true) {
     const sorted = [...state.sessions].sort((a, b) => a.endedAt - b.endedAt);
     if (!sorted.length) return false;
     const occupied = new Map();
@@ -231,7 +231,7 @@
       }
     }
 
-    if (changed) save();
+    if (changed && persist) save();
     return changed;
   }
 
@@ -483,7 +483,7 @@
 
     const newly = checkAchievements(session);
     session.coins = state.coins - before;
-    ensureGrid();
+    ensureGrid(false);
 
     save();
     stopTicker();
@@ -756,20 +756,27 @@
     document.querySelectorAll('.grid-cell.over').forEach((cell) => cell.classList.remove('over'));
   }
 
+  function renderKeepScroll() {
+    const view = el('#view');
+    const top = view ? view.scrollTop : 0;
+    render();
+    if (view) view.scrollTop = top;
+  }
+
   function moveTreeTo(id, c, r) {
-    ensureGrid();
+    ensureGrid(false);
     const s = state.sessions.find((x) => x.id === id);
     if (!s) return;
     const from = s.grid ? { c: s.grid.c, r: s.grid.r } : null;
     if (from && from.c === c && from.r === r) {
-      render();
+      renderKeepScroll();
       return;
     }
     const occupant = state.sessions.find((o) => o !== s && o.grid && o.grid.c === c && o.grid.r === r);
     if (occupant && from) occupant.grid = { c: from.c, r: from.r };
     s.grid = { c, r };
     save();
-    render();
+    renderKeepScroll();
   }
 
   function finishGridDrag(event, commit) {
@@ -781,7 +788,7 @@
     drag.btn.classList.remove('dragging');
     const cell = commit ? gridCellFromPoint(event.clientX - drag.offsetX, event.clientY - drag.offsetY) : null;
     if (cell && drag.moved) moveTreeTo(drag.id, cell.c, cell.r);
-    else render();
+    else renderKeepScroll();
   }
 
   /* ---------------- render: shop ---------------- */
@@ -1211,6 +1218,7 @@
           toast('Your tree needs you. Finish or give up first.', 'warn');
           return;
         }
+        if (gridDrag) { gridDrag = null; clearGridOver(); }
         ui.arrange = false;
         ui.tab = btn.dataset.tab || 'focus';
         ui.sheet = null;
@@ -1220,6 +1228,7 @@
         break;
       }
       case 'arrange': {
+        if (gridDrag) { gridDrag = null; clearGridOver(); }
         ui.arrange = !ui.arrange;
         ui.sheet = null;
         render();
