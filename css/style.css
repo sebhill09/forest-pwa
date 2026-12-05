@@ -1250,7 +1250,7 @@ body.forest-mode .tab.active svg { background: rgba(255, 255, 255, .12); }
   flex: none;
 }
 .iso-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
-.iso-island .iso-tree { width: var(--iso-tree-w, 48px); }
+.iso-island .iso-tree { width: 12%; }
 .iso-island.arrange .iso-tree {
   cursor: grab;
   touch-action: none;
@@ -1273,6 +1273,19 @@ body.forest-mode .tab.active svg { background: rgba(255, 255, 255, .12); }
   background: rgba(255, 255, 255, .3);
   border-color: rgba(255, 255, 255, .98);
   box-shadow: inset 0 0 0 2px rgba(30, 80, 40, .16);
+}
+.iso-foot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  pointer-events: none;
+  border: 1px dashed rgba(255, 255, 255, .62);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .035);
+}
+.iso-foot[data-f="3"] {
+  border-color: rgba(255, 255, 255, .78);
+  background: rgba(255, 255, 255, .05);
 }
 .iso-empty {
   position: absolute;

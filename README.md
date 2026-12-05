@@ -33,8 +33,11 @@ The app is a static site. Create a public GitHub repository, upload this folder 
 - 3D isometric grass diorama — a floating grassy island with a thick soil bank, mown bands, flowers, crystals and soft shadows
 - Volumetric tree shading, cast shadows and grass tufts; trees sit at their own spot on the island
 - Arrange mode — drag trees between isometric plots; drop one onto another tree to swap spots
+- Tree footprint grows with focus: 1×1 under 45 min, 2×2 for 45–89 min, 3×3 for 90+ min
+- Tree artwork scales with session length, so a 90-minute tree is visibly larger than a 10-minute one
+- Packed, canopy-safe placement keeps every tree on the grass island — larger trees claim more space
 - The island grid grows as your forest grows, keeping every tree visible and reachable
-- Tree size varies by species and focus length, so longer sessions grow larger trees
+- Species change the artwork and a small size multiplier; focus length is the main driver of tree size
 - Immersive full-screen focus mode — just the timer, the tree, and a quiet “Give up”
 - Leaving the app during a session withers the tree (strict mode kills instantly)
 - 12 original tree species, unlockable with coins

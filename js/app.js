@@ -7,7 +7,7 @@
 
   /* ---------------- constants & utilities ---------------- */
   const STORAGE_KEY = 'forest.pwa.v1';
-  const APP_VERSION = '1.3.0';
+  const APP_VERSION = '1.4.0';
   const DURATIONS = [10, 25, 45, 60, 90];
   const DEFAULT_TAG_SUGGESTIONS = ['Study', 'Work', 'Reading', 'Creative'];
 
@@ -22,17 +22,20 @@
   const speciesList = () => (Array.isArray(window.TREE_SPECIES) ? window.TREE_SPECIES : []);
   const getSpecies = (id) => speciesList().find((s) => s.id === id) || speciesList()[0] || null;
   const SCENERY = window.SCENERY || {};
-  const ISO = { minN: 3, baseTop: 31, stepXMax: 40, stepYMax: 21 };
-  const gridSizeFor = (count) => Math.max(ISO.minN, Math.ceil(Math.sqrt(count)));
+  const ISO = { minN: 3, baseTop: 35, halfX: 26, halfY: 15.5 };
   const isoPos = (c, r, n) => {
-    const stepX = ISO.stepXMax / Math.max(1, n - 1);
-    const stepY = ISO.stepYMax / Math.max(1, n - 1);
+    const stepX = ISO.halfX / Math.max(1, n - 1);
+    const stepY = ISO.halfY / Math.max(1, n - 1);
     return { x: 50 + (c - r) * stepX, y: ISO.baseTop + (c + r) * stepY, stepX, stepY };
   };
-  const isoTreeWidth = (n) => Math.max(30, 70 - n * 4.5);
+  const treeMinutes = (session) => clamp(Number(session.minutes) || 25, 1, 180);
+  const treeFootprint = (session) => {
+    const m = treeMinutes(session);
+    return m >= 90 ? 3 : m >= 45 ? 2 : 1;
+  };
   const SPECIES_SIZE = {
     oak: 1, pine: 1.02, maple: 0.96, birch: 0.9, cherry: 0.94, willow: 1.05,
-    baobab: 0.92, palm: 1, bamboo: 0.88, cactus: 0.8, sequoia: 1.1, bonsai: 0.68
+    baobab: 0.92, palm: 1, bamboo: 0.88, cactus: 0.8, sequoia: 1.08, bonsai: 0.68
   };
 
   const fmtClock = (totalSec) => {
@@ -64,12 +67,11 @@
     return Math.abs(h);
   };
 
-  function treeScale(session) {
+  function treeWidthPct(session) {
+    const t = Math.pow(treeMinutes(session) / 180, 0.7);
     const species = SPECIES_SIZE[session.species] ?? 1;
-    const mins = clamp(Number(session.minutes) || 25, 1, 120);
-    const duration = 0.9 + (Math.min(mins, 90) / 90) * 0.18;
-    const jitter = 0.97 + (hash(session.id + 'size') % 7) / 100;
-    return clamp(species * duration * jitter, 0.58, 1.26);
+    const jitter = 0.98 + (hash(session.id + 'width') % 5) / 100;
+    return clamp((6.4 + 15.2 * t) * species * jitter, 8.5, 21.5);
   }
 
   function greeting() {
@@ -122,7 +124,7 @@
     settings: { strict: false, sound: true, grace: 10 },
     achievements: [],
     active: null,
-    layoutV: 2,
+    layoutV: 3,
     gridN: null
   };
 
@@ -184,88 +186,233 @@
     } catch (e) { /* private mode */ }
   }
 
-  const gridKey = (g) => `${g.r}:${g.c}`;
+  const cellKey = (c, r) => `${r}:${c}`;
   const validGrid = (g) => g && Number.isInteger(g.c) && Number.isInteger(g.r) &&
     g.c >= 0 && g.c < 1000 && g.r >= 0 && g.r < 1000;
 
-  function isoCellOrder(n, spread = false) {
-    const cells = [];
+  function islandHalfWidth(y) {
+    const top = 7.6;
+    const mid = 43.5;
+    const bottom = 79.4;
+    const half = 46;
+    if (y < top || y > bottom) return -1;
+    return y < mid
+      ? ((y - top) / (mid - top)) * half
+      : ((bottom - y) / (bottom - mid)) * half;
+  }
+
+  /* Keep the whole drawn tree box on the grass diamond, not just its base. */
+  function treeBoxSafe(session, anchorC, anchorR, n) {
+    const f = treeFootprint(session);
+    const centerC = anchorC + (f - 1) / 2;
+    const centerR = anchorR + (f - 1) / 2;
+    const pos = isoPos(centerC, centerR, n);
+    const w = treeWidthPct(session);
+    const topY = pos.y - 1.53 * w;
+    if (topY < 7.6 || pos.y > 79.4) return false;
+    const halfTop = islandHalfWidth(topY);
+    const halfBase = islandHalfWidth(pos.y);
+    if (halfTop < 0 || halfBase < 0) return false;
+    return Math.abs(pos.x - 50) + w / 2 <= Math.min(halfTop, halfBase) - 1;
+  }
+
+  function anchorOrder(n, f, seed = '') {
+    const max = n - f;
+    if (max < 0) return [];
     const mid = (n - 1) / 2;
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        cells.push({ c, r, d: (c - mid) ** 2 + (r - mid) ** 2 });
+    const list = [];
+    for (let r = 0; r <= max; r++) {
+      for (let c = 0; c <= max; c++) {
+        const cc = c + (f - 1) / 2;
+        const rr = r + (f - 1) / 2;
+        list.push({
+          c, r,
+          d: (cc - mid) ** 2 + (rr - mid) ** 2,
+          j: (hash(`anchor:${seed}:${n}:${f}:${c}:${r}`) % 10007) / 10007
+        });
       }
     }
-    if (spread && cells.length > 6) {
-      return cells.sort((a, b) =>
-        (hash(`iso:${n}:${a.c}:${a.r}`) % 100003) - (hash(`iso:${n}:${b.c}:${b.r}`) % 100003)
-      );
+    if (f < 3) {
+      return list.sort((a, b) => b.d - a.d || a.j - b.j || a.r - b.r || a.c - b.c);
     }
-    return cells.sort((a, b) => a.d - b.d || (a.c + a.r) - (b.c + b.r) || a.c - b.c);
+    return list.sort((a, b) => a.d - b.d || a.j - b.j || a.r - b.r || a.c - b.c);
   }
 
-  /* One-time migration from the old column forest into the isometric grid. */
-  function reflowForest() {
+  function blockCells(c, r, f) {
+    const cells = [];
+    for (let dr = 0; dr < f; dr++) {
+      for (let dc = 0; dc < f; dc++) cells.push([c + dc, r + dr]);
+    }
+    return cells;
+  }
+
+  function canPlace(n, c, r, f, occupied) {
+    if (!Number.isInteger(c) || !Number.isInteger(r) || c < 0 || r < 0 || c + f > n || r + f > n) return false;
+    for (const [cc, rr] of blockCells(c, r, f)) {
+      if (occupied.has(cellKey(cc, rr))) return false;
+    }
+    return true;
+  }
+
+  function placeBlock(c, r, f, occupied) {
+    for (const [cc, rr] of blockCells(c, r, f)) occupied.add(cellKey(cc, rr));
+  }
+
+  function occupancyFor(list, n, ignoreIds = null) {
+    const occupied = new Set();
+    for (const s of list) {
+      if (!s.grid || (ignoreIds && ignoreIds.has(s.id))) continue;
+      if (!validGrid(s.grid)) continue;
+      const f = treeFootprint(s);
+      if (s.grid.c + f > n || s.grid.r + f > n) continue;
+      placeBlock(s.grid.c, s.grid.r, f, occupied);
+    }
+    return occupied;
+  }
+
+  function validForestLayout(list, n, allowMissing = false) {
+    if (!Number.isFinite(n) || n < ISO.minN) return false;
+    const occupied = new Set();
+    for (const s of list) {
+      if (!validGrid(s.grid)) {
+        if (allowMissing) continue;
+        return false;
+      }
+      const f = treeFootprint(s);
+      if (s.grid.c + f > n || s.grid.r + f > n) return false;
+      for (const [c, r] of blockCells(s.grid.c, s.grid.r, f)) {
+        const key = cellKey(c, r);
+        if (occupied.has(key)) return false;
+        occupied.add(key);
+      }
+    }
+    return true;
+  }
+
+  function packForest(list, n, checkSafe = true) {
+    const occupied = new Set();
+    const placed = new Map();
+    const placedCenters = [];
+    const order = [...list].sort((a, b) =>
+      treeFootprint(b) - treeFootprint(a) ||
+      a.endedAt - b.endedAt ||
+      hash(a.id) - hash(b.id)
+    );
+    for (const s of order) {
+      const f = treeFootprint(s);
+      let spot = null;
+      const fits = (a) => canPlace(n, a.c, a.r, f, occupied) && (!checkSafe || treeBoxSafe(s, a.c, a.r, n));
+      if (!placed.size) {
+        spot = [...anchorOrder(n, f)]
+          .sort((a, b) => a.d - b.d || a.r - b.r || a.c - b.c)
+          .find(fits);
+      } else {
+        const mid = (n - 1) / 2;
+        let bestScore = -Infinity;
+        for (const a of anchorOrder(n, f)) {
+          if (!fits(a)) continue;
+          const cc = a.c + (f - 1) / 2;
+          const rr = a.r + (f - 1) / 2;
+          let minD = Infinity;
+          for (const c of placedCenters) {
+            const d = (cc - c.c) ** 2 + (rr - c.r) ** 2;
+            if (d < minD) minD = d;
+          }
+          const score = minD + a.j * 0.01 + ((cc - mid) ** 2 + (rr - mid) ** 2) * 0.015;
+          if (score > bestScore) { bestScore = score; spot = a; }
+        }
+      }
+      if (!spot) return null;
+      placeBlock(spot.c, spot.r, f, occupied);
+      placedCenters.push({ c: spot.c + (f - 1) / 2, r: spot.r + (f - 1) / 2 });
+      placed.set(s.id, { c: spot.c, r: spot.r });
+    }
+    return placed;
+  }
+
+  /* Pack every tree into the smallest grid that fits its footprints, with
+     bigger trees claiming central space first. */
+  function layoutForest() {
     const sorted = [...state.sessions].sort((a, b) => a.endedAt - b.endedAt);
-    if (sorted.length) {
-      const n = gridSizeFor(sorted.length);
-      const cells = isoCellOrder(n, sorted.length >= 6);
-      sorted.forEach((s, i) => {
-        s.grid = { c: cells[i].c, r: cells[i].r };
-      });
-      state.gridN = n;
+    if (!sorted.length) {
+      state.gridN = null;
+      state.layoutV = 3;
+      return 0;
     }
-    state.layoutV = 2;
+    const area = sorted.reduce((sum, s) => {
+      const f = treeFootprint(s);
+      return sum + f * f;
+    }, 0);
+    let n = Math.max(ISO.minN, Math.ceil(Math.sqrt(area)));
+    let placed = packForest(sorted, n);
+    let tries = 0;
+    while (!placed && tries < 24) {
+      n++;
+      placed = packForest(sorted, n);
+      tries++;
+    }
+    if (!placed) {
+      n = Math.max(ISO.minN, Math.ceil(Math.sqrt(area)));
+      placed = packForest(sorted, n, false);
+    }
+    if (!placed) {
+      n = Math.max(ISO.minN, Math.ceil(Math.sqrt(area)) + 4);
+      placed = packForest(sorted, n, false) || new Map();
+    }
+    for (const s of sorted) {
+      const p = placed.get(s.id);
+      if (p) s.grid = { c: p.c, r: p.r };
+      else delete s.grid;
+    }
+    state.gridN = n;
+    state.layoutV = 3;
+    return n;
   }
 
-  /* Keep every tree; add missing positions and expand the square grid as needed. */
+  /* One-time migration into the footprint grid. */
+  function reflowForest() {
+    layoutForest();
+  }
+
+  /* Keep every tree; preserve manual positions if they still fit, otherwise
+     repack the island and expand the grid. */
   function ensureGrid(persist = true) {
     const sorted = [...state.sessions].sort((a, b) => a.endedAt - b.endedAt);
     if (!sorted.length) return false;
-    const n = gridSizeFor(sorted.length);
-    const prevN = Number.isFinite(state.gridN) ? state.gridN : n;
-    const occupied = new Map();
     let changed = false;
+    let n = Number.isFinite(state.gridN) ? state.gridN : 0;
 
-    if (n > prevN) {
-      const shift = Math.ceil((n - prevN) / 2);
+    if (!validForestLayout(sorted, n, true)) {
+      layoutForest();
+      changed = true;
+      n = state.gridN;
+    } else {
       for (const s of sorted) {
-        if (validGrid(s.grid)) s.grid = { c: s.grid.c + shift, r: s.grid.r + shift };
+        if (s.grid && !validGrid(s.grid)) {
+          delete s.grid;
+          changed = true;
+        }
       }
+      for (const s of sorted) {
+        if (s.grid) continue;
+        const f = treeFootprint(s);
+        const occupied = occupancyFor(sorted, n);
+        const spot = anchorOrder(n, f).find((a) => canPlace(n, a.c, a.r, f, occupied) && treeBoxSafe(s, a.c, a.r, n));
+        if (!spot) {
+          layoutForest();
+          changed = true;
+          n = state.gridN;
+          break;
+        }
+        s.grid = { c: spot.c, r: spot.r };
+        changed = true;
+      }
+    }
+
+    if (state.layoutV !== 3) {
+      state.layoutV = 3;
       changed = true;
     }
-    if (state.gridN !== n) {
-      state.gridN = n;
-      changed = true;
-    }
-
-    for (const s of sorted) {
-      if (!validGrid(s.grid) || s.grid.c >= n || s.grid.r >= n) {
-        if (s.grid) changed = true;
-        delete s.grid;
-        continue;
-      }
-      const key = gridKey(s.grid);
-      if (occupied.has(key)) {
-        delete s.grid;
-        changed = true;
-      } else {
-        occupied.set(key, s);
-      }
-    }
-
-    const unplaced = sorted.filter((s) => !validGrid(s.grid));
-    if (unplaced.length) {
-      const free = isoCellOrder(n, sorted.length >= 6).filter((cell) => !occupied.has(`${cell.r}:${cell.c}`));
-      unplaced.forEach((s, i) => {
-        const cell = free[i];
-        if (!cell) return;
-        s.grid = { c: cell.c, r: cell.r };
-        occupied.set(gridKey(s.grid), s);
-        changed = true;
-      });
-    }
-
     if (changed && persist) save();
     return changed;
   }
@@ -693,29 +840,46 @@
     for (let r = 0; r < n; r++) {
       for (let c = 0; c < n; c++) {
         const pos = isoPos(c, r, n);
-        const w = Math.max(3.2, pos.stepX * 0.9);
-        const h = Math.max(2.8, pos.stepY * 1.25);
+        const w = Math.max(4.0, pos.stepX * 1.05);
+        const h = Math.max(3.4, pos.stepY * 1.4);
         html += `<div class="iso-cell" data-cell="${c}-${r}" style="left:${pos.x.toFixed(2)}%;top:${pos.y.toFixed(2)}%;width:${w.toFixed(2)}%;height:${h.toFixed(2)}%"></div>`;
       }
     }
     return html;
   }
 
+  function isoFootprintsHTML(trees, n) {
+    return trees.map((s) => {
+      const f = treeFootprint(s);
+      if (f < 2 || !s.grid) return '';
+      const g = s.grid;
+      const pos = isoPos(g.c + (f - 1) / 2, g.r + (f - 1) / 2, n);
+      const w = pos.stepX * (f + 0.7);
+      const h = pos.stepY * (f + 0.9);
+      return `<div class="iso-foot" data-f="${f}" style="left:${pos.x.toFixed(2)}%;top:${pos.y.toFixed(2)}%;width:${w.toFixed(2)}%;height:${h.toFixed(2)}%"></div>`;
+    }).join('');
+  }
+
   function isoTreesHTML(trees, n, arrange) {
     const sorted = [...trees].sort((a, b) => {
-      const ad = a.grid ? a.grid.c + a.grid.r : 0;
-      const bd = b.grid ? b.grid.c + b.grid.r : 0;
+      const af = treeFootprint(a);
+      const bf = treeFootprint(b);
+      const ad = a.grid ? a.grid.c + a.grid.r + (af - 1) : 0;
+      const bd = b.grid ? b.grid.c + b.grid.r + (bf - 1) : 0;
       return ad - bd || (a.grid ? a.grid.c : 0) - (b.grid ? b.grid.c : 0);
     });
     return sorted.map((s) => {
       const sp = getSpecies(s.species);
       if (!sp) return '';
       const g = s.grid || { c: 0, r: 0 };
-      const pos = isoPos(g.c, g.r, n);
-      const sc = treeScale(s);
-      const z = 100 + (g.c + g.r) * 10 + g.c;
+      const f = treeFootprint(s);
+      const centerC = g.c + (f - 1) / 2;
+      const centerR = g.r + (f - 1) / 2;
+      const pos = isoPos(centerC, centerR, n);
+      const w = treeWidthPct(s);
+      const z = 100 + Math.round((centerC + centerR) * 10) + Math.round(centerC * 2);
       const label = `${arrange ? 'Move ' : ''}${esc(sp.name)} planted ${esc(shortDate(s.endedAt))}`;
-      return `<button class="meadow-tree iso-tree" style="left:${pos.x.toFixed(2)}%;bottom:${(100 - pos.y).toFixed(2)}%;--ms:${sc.toFixed(2)};z-index:${z}" data-action="tree" data-id="${esc(s.id)}" aria-label="${label}">
+      return `<button class="meadow-tree iso-tree" style="left:${pos.x.toFixed(2)}%;bottom:${(100 - pos.y).toFixed(2)}%;width:${w.toFixed(2)}%;--ms:1;z-index:${z}" data-action="tree" data-id="${esc(s.id)}" data-f="${f}" data-c="${g.c}" data-r="${g.r}" aria-label="${label}">
         <span class="meadow-shadow" aria-hidden="true"></span>
         <span class="meadow-art">${sp.svg}</span>
         <span class="meadow-tuft" aria-hidden="true">${SCENERY.tuft || ''}</span>
@@ -729,8 +893,7 @@
     const trees = [...state.sessions].sort((a, b) => a.endedAt - b.endedAt);
     const total = totalMinutes(state);
     const arrange = !!ui.arrange;
-    const n = gridSizeFor(trees.length);
-    const tw = isoTreeWidth(n);
+    const n = Number.isFinite(state.gridN) ? state.gridN : ISO.minN;
     const empty = !trees.length;
 
     return `<section class="screen forest-screen">
@@ -744,11 +907,12 @@
           ${trees.length ? `<button class="pill arrange-pill${arrange ? ' active' : ''}" data-action="arrange" aria-pressed="${arrange}">${arrange ? 'Done' : 'Arrange'}</button>` : ''}
         </div>
       </div>
-      ${arrange ? `<div class="arrange-note">${ICON.info}<div><b>Drag a tree</b> to a plot. Drop it on another tree to swap their spots.</div></div>` : ''}
+      ${arrange ? `<div class="arrange-note">${ICON.info}<div><b>Drag a tree</b> to a plot. Bigger trees need more plots; drop on another tree to swap.</div></div>` : ''}
       <div class="iso-stage">
-        <div class="iso-island${arrange ? ' arrange' : ''}" id="iso-island" style="--iso-tree-w:${tw.toFixed(1)}px">
+        <div class="iso-island${arrange ? ' arrange' : ''}" id="iso-island">
           ${SCENERY.isoIsland || ''}
           ${arrange ? isoCellsHTML(n) : ''}
+          ${arrange ? isoFootprintsHTML(trees, n) : ''}
           ${isoTreesHTML(trees, n, arrange)}
           ${empty ? `<div class="iso-empty">
             <h2>Your forest is waiting</h2>
@@ -768,26 +932,43 @@
   }
 
   /* ---------------- arrange grid ---------------- */
-  function isoCellFromPoint(clientX, clientY) {
+  function isoPointCell(clientX, clientY) {
     const island = el('#iso-island');
     if (!island) return null;
+    const n = Number.isFinite(state.gridN) ? state.gridN : 0;
+    if (n < ISO.minN) return null;
     const rect = island.getBoundingClientRect();
     const px = ((clientX - rect.left) / rect.width) * 100;
     const py = ((clientY - rect.top) / rect.height) * 100;
     if (px < 0 || px > 100 || py < 0 || py > 100) return null;
-    const n = gridSizeFor(state.sessions.length);
-    const stepX = ISO.stepXMax / Math.max(1, n - 1);
-    const stepY = ISO.stepYMax / Math.max(1, n - 1);
+    const stepX = ISO.halfX / Math.max(1, n - 1);
+    const stepY = ISO.halfY / Math.max(1, n - 1);
     const dx = (px - 50) / stepX;
     const dy = (py - ISO.baseTop) / stepY;
+    return { cf: (dx + dy) / 2, rf: (dy - dx) / 2, n };
+  }
+
+  function isoAnchorFromPoint(clientX, clientY, f) {
+    const p = isoPointCell(clientX, clientY);
+    if (!p) return null;
     return {
-      c: clamp(Math.round((dx + dy) / 2), 0, n - 1),
-      r: clamp(Math.round((dy - dx) / 2), 0, n - 1)
+      c: clamp(Math.round(p.cf - (f - 1) / 2), 0, p.n - f),
+      r: clamp(Math.round(p.rf - (f - 1) / 2), 0, p.n - f),
+      n: p.n
     };
   }
 
   function clearGridOver() {
     document.querySelectorAll('.iso-cell.over').forEach((cell) => cell.classList.remove('over'));
+  }
+
+  function highlightFootprint(anchor, f) {
+    clearGridOver();
+    if (!anchor) return;
+    for (const [c, r] of blockCells(anchor.c, anchor.r, f)) {
+      const cell = document.querySelector(`.iso-cell[data-cell="${c}-${r}"]`);
+      if (cell) cell.classList.add('over');
+    }
   }
 
   function renderKeepScroll() {
@@ -801,15 +982,42 @@
     ensureGrid(false);
     const s = state.sessions.find((x) => x.id === id);
     if (!s) return;
+    const n = Number.isFinite(state.gridN) ? state.gridN : 0;
+    if (n < ISO.minN) return;
+    const f = treeFootprint(s);
     const from = s.grid ? { c: s.grid.c, r: s.grid.r } : null;
     if (from && from.c === c && from.r === r) {
       renderKeepScroll();
       return;
     }
-    const occupant = state.sessions.find((o) => o !== s && o.grid && o.grid.c === c && o.grid.r === r);
-    if (occupant && from) occupant.grid = { c: from.c, r: from.r };
-    s.grid = { c, r };
-    save();
+    const occupied = occupancyFor(state.sessions, n, new Set([s.id]));
+    if (canPlace(n, c, r, f, occupied) && treeBoxSafe(s, c, r, n)) {
+      s.grid = { c, r };
+      save();
+      renderKeepScroll();
+      return;
+    }
+
+    // Dropping onto one other tree swaps the two blocks if both still fit.
+    const hits = state.sessions.filter((o) =>
+      o !== s && o.grid && blockCells(c, r, f).some(([cc, rr]) =>
+        blockCells(o.grid.c, o.grid.r, treeFootprint(o)).some(([oc, orr]) => oc === cc && orr === rr)
+      )
+    );
+    if (hits.length === 1 && from) {
+      const o = hits[0];
+      const of = treeFootprint(o);
+      const rest = occupancyFor(state.sessions, n, new Set([s.id, o.id]));
+      if (canPlace(n, c, r, f, rest) && treeBoxSafe(s, c, r, n) && canPlace(n, from.c, from.r, of, rest) && treeBoxSafe(o, from.c, from.r, n)) {
+        o.grid = { c: from.c, r: from.r };
+        s.grid = { c, r };
+        save();
+        renderKeepScroll();
+        return;
+      }
+    }
+
+    toast('That plot is too small or already taken.');
     renderKeepScroll();
   }
 
@@ -820,8 +1028,10 @@
     clearGridOver();
     try { drag.btn.releasePointerCapture(drag.pointerId); } catch (e) {}
     drag.btn.classList.remove('dragging');
-    const cell = commit ? isoCellFromPoint(event.clientX - drag.offsetX, event.clientY - drag.offsetY) : null;
-    if (cell && drag.moved) moveTreeTo(drag.id, cell.c, cell.r);
+    const s = state.sessions.find((x) => x.id === drag.id);
+    const f = s ? treeFootprint(s) : 1;
+    const anchor = commit ? isoAnchorFromPoint(event.clientX - drag.offsetX, event.clientY - drag.offsetY, f) : null;
+    if (anchor && drag.moved) moveTreeTo(drag.id, anchor.c, anchor.r);
     else renderKeepScroll();
   }
 
@@ -1445,12 +1655,10 @@
     event.preventDefault();
     const ms = gridDrag.btn.style.getPropertyValue('--ms') || '1';
     gridDrag.btn.style.transform = `translate(calc(-50% + ${dx}px), ${dy}px) scale(${ms})`;
-    clearGridOver();
-    const cell = isoCellFromPoint(event.clientX - gridDrag.offsetX, event.clientY - gridDrag.offsetY);
-    if (cell) {
-      const cellEl = document.querySelector(`.iso-cell[data-cell="${cell.c}-${cell.r}"]`);
-      if (cellEl) cellEl.classList.add('over');
-    }
+    const s = state.sessions.find((x) => x.id === gridDrag.id);
+    const f = s ? treeFootprint(s) : 1;
+    const anchor = isoAnchorFromPoint(event.clientX - gridDrag.offsetX, event.clientY - gridDrag.offsetY, f);
+    highlightFootprint(anchor, f);
   }, { passive: false });
 
   document.addEventListener('pointerup', (event) => {
@@ -1525,7 +1733,7 @@
     delete state._resumed;
   }
 
-  if (state.layoutV < 2) {
+  if (state.layoutV < 3) {
     reflowForest();
     save();
   } else {
@@ -1548,7 +1756,12 @@
       render,
       ui,
       moveTree: moveTreeTo,
-      ensureGrid
+      ensureGrid,
+      layoutForest,
+      save,
+      pack: (n) => packForest(state.sessions, n),
+      footprint: treeFootprint,
+      widthPct: treeWidthPct
     };
   }
 })();
