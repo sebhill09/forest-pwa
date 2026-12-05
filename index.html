@@ -40,6 +40,40 @@
 </div>
 <div id="layers"></div>
 <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
+<script>
+(function () {
+  var shown = false;
+  function repair() {
+    var clean = Promise.all([
+      'serviceWorker' in navigator
+        ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })
+        : Promise.resolve(),
+      'caches' in window ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : Promise.resolve()
+    ]).catch(function () {});
+    clean.then(function () { location.replace(location.pathname); });
+    setTimeout(function () { location.replace(location.pathname); }, 1500);
+  }
+  window.__forestRepair = repair;
+  function fail(message) {
+    if (shown || window.__forestBooted) return;
+    shown = true;
+    var view = document.getElementById('view');
+    if (!view) return;
+    view.innerHTML = '<div style="min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center;font-family:system-ui,-apple-system,sans-serif;color:#183B2A;">' +
+      '<h1 style="font-size:22px;margin:0 0 8px;">Forest didn’t start</h1>' +
+      '<p style="font-size:14px;line-height:1.5;color:#5B6B5E;max-width:280px;margin:0 0 18px;">' + (message ? 'Error: ' + String(message).slice(0, 120) : 'The app took too long to load.') + '</p>' +
+      '<button onclick="window.__forestRepair()" style="border:0;border-radius:999px;background:#1E5A3B;color:#fff;font:600 15px system-ui,-apple-system,sans-serif;padding:13px 22px;">Reload Forest</button>' +
+      '</div>';
+  }
+  window.addEventListener('error', function (e) {
+    if (!window.__forestBooted) fail(e.message || 'Script failed to load');
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    if (!window.__forestBooted) fail(e.reason && e.reason.message || e.reason);
+  });
+  setTimeout(function () { if (!window.__forestBooted) fail('Timed out'); }, 6000);
+})();
+</script>
 <script src="js/trees.js"></script>
 <script src="js/trees-shade.js"></script>
 <script src="js/scenery.js"></script>

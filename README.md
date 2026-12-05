@@ -23,6 +23,10 @@ A service worker is used, so open it over `localhost` or HTTPS (not `file://`).
 3. Tap **Share** → **Add to Home Screen**.
 4. Launch it from the home screen — it runs full-screen, works offline, and keeps your data on-device.
 
+### If a Home Screen install gets stuck after an update
+
+Open `https://sebhill09.github.io/forest-pwa/?repair=1` in Safari once. It clears the old service-worker shell and cache — **not your forest data** — then reloads. Close and reopen the Home Screen app. The launch shell is cache-first, so the installed app opens from cache instead of waiting on a slow network.
+
 ### Permanent hosting
 
 The app is a static site. Create a public GitHub repository, upload this folder with `index.html` at the repo root, then go to **Settings → Pages → Deploy from a branch → main / (root)**. No build step is required. Netlify, Cloudflare Pages or Vercel also work with a simple folder deploy.

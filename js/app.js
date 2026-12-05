@@ -5,9 +5,23 @@
 (() => {
   'use strict';
 
+  /* A direct Safari recovery URL: ?repair=1 clears this origin's service
+     worker/cache (not localStorage) and reloads the app shell once. */
+  if (new URLSearchParams(location.search).get('repair') === '1') {
+    const clean = Promise.all([
+      'serviceWorker' in navigator
+        ? navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))
+        : Promise.resolve(),
+      'caches' in window ? caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))) : Promise.resolve()
+    ]).catch(() => {});
+    clean.then(() => location.replace(location.pathname));
+    setTimeout(() => location.replace(location.pathname), 1500);
+    return;
+  }
+
   /* ---------------- constants & utilities ---------------- */
   const STORAGE_KEY = 'forest.pwa.v1';
-  const APP_VERSION = '1.5.0';
+  const APP_VERSION = '1.5.1';
   const DURATIONS = [10, 25, 45, 60, 90];
   const DEFAULT_TAG_SUGGESTIONS = ['Study', 'Work', 'Reading', 'Creative'];
 
@@ -1757,6 +1771,7 @@
   }
 
   render();
+  window.__forestBooted = true;
   if (state.active) startTicker();
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

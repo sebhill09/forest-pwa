@@ -1,5 +1,5 @@
 /* Forest PWA service worker — offline-first app shell */
-const CACHE = 'forest-pwa-v13';
+const CACHE = 'forest-pwa-v14';
 const ASSETS = [
   './',
   './index.html',
@@ -39,15 +39,17 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
+    const network = fetch(request).then((response) => {
+      if (response && response.ok) {
+        const copy = response.clone();
+        caches.open(CACHE).then((cache) => cache.put('./index.html', copy));
+      }
+      return response;
+    });
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put('./index.html', copy));
-          return response;
-        })
-        .catch(() => caches.match('./index.html'))
+      caches.match('./index.html').then((hit) => hit || network).catch(() => caches.match('./index.html'))
     );
+    event.waitUntil(network.catch(() => {}));
     return;
   }
 
