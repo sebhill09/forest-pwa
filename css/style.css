@@ -1258,14 +1258,23 @@ body.forest-mode .tab.active svg { background: rgba(255, 255, 255, .12); }
   -webkit-user-select: none;
   user-select: none;
 }
+.iso-grid-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  opacity: .92;
+}
 .iso-cell {
   position: absolute;
   transform: translate(-50%, -50%);
   z-index: 2;
   box-sizing: border-box;
-  border: 1px dashed rgba(255, 255, 255, .45);
+  border: 1px dashed rgba(255, 255, 255, .26);
   border-radius: 50%;
-  background: rgba(255, 255, 255, .03);
+  background: rgba(255, 255, 255, .018);
   pointer-events: none;
   transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
 }

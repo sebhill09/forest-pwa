@@ -7,7 +7,7 @@
 
   /* ---------------- constants & utilities ---------------- */
   const STORAGE_KEY = 'forest.pwa.v1';
-  const APP_VERSION = '1.4.1';
+  const APP_VERSION = '1.5.0';
   const DURATIONS = [10, 25, 45, 60, 90];
   const DEFAULT_TAG_SUGGESTIONS = ['Study', 'Work', 'Reading', 'Creative'];
 
@@ -22,7 +22,7 @@
   const speciesList = () => (Array.isArray(window.TREE_SPECIES) ? window.TREE_SPECIES : []);
   const getSpecies = (id) => speciesList().find((s) => s.id === id) || speciesList()[0] || null;
   const SCENERY = window.SCENERY || {};
-  const ISO = { minN: 3, baseTop: 35, halfX: 26, halfY: 15.5 };
+  const ISO = { minN: 3, baseTop: 15, halfX: 41, halfY: 30 };
   const isoPos = (c, r, n) => {
     const stepX = ISO.halfX / Math.max(1, n - 1);
     const stepY = ISO.halfY / Math.max(1, n - 1);
@@ -119,7 +119,7 @@
     settings: { strict: false, sound: true, grace: 10 },
     achievements: [],
     active: null,
-    layoutV: 4,
+    layoutV: 5,
     gridN: null
   };
 
@@ -196,19 +196,19 @@
       : ((bottom - y) / (bottom - mid)) * half;
   }
 
-  /* Keep the whole drawn tree box on the grass diamond, not just its base. */
+  /* Keep the tree's base and lower body on the grass diamond. The canopy may
+     lean over the edge, which reads as a tree at the shoreline, not a tree
+     floating outside the island. */
   function treeBoxSafe(session, anchorC, anchorR, n) {
     const f = treeFootprint(session);
     const centerC = anchorC + (f - 1) / 2;
     const centerR = anchorR + (f - 1) / 2;
     const pos = isoPos(centerC, centerR, n);
     const w = treeWidthPct(session);
-    const topY = pos.y - 1.53 * w;
-    if (topY < 7.6 || pos.y > 79.4) return false;
-    const halfTop = islandHalfWidth(topY);
+    if (pos.y < 9 || pos.y > 78) return false;
     const halfBase = islandHalfWidth(pos.y);
-    if (halfTop < 0 || halfBase < 0) return false;
-    return Math.abs(pos.x - 50) + w / 2 <= Math.min(halfTop, halfBase) - 1;
+    if (halfBase < 0) return false;
+    return Math.abs(pos.x - 50) + w * 0.42 <= halfBase - 0.8;
   }
 
   function anchorOrder(n, f, seed = '') {
@@ -331,7 +331,7 @@
     const sorted = [...state.sessions].sort((a, b) => a.endedAt - b.endedAt);
     if (!sorted.length) {
       state.gridN = null;
-      state.layoutV = 4;
+      state.layoutV = 5;
       return 0;
     }
     const area = sorted.reduce((sum, s) => {
@@ -360,7 +360,7 @@
       else delete s.grid;
     }
     state.gridN = n;
-    state.layoutV = 4;
+    state.layoutV = 5;
     return n;
   }
 
@@ -404,8 +404,8 @@
       }
     }
 
-    if (state.layoutV !== 4) {
-      state.layoutV = 4;
+    if (state.layoutV !== 5) {
+      state.layoutV = 5;
       changed = true;
     }
     if (changed && persist) save();
@@ -830,13 +830,33 @@
   }
 
   /* ---------------- render: isometric forest ---------------- */
+  function isoGridLinesHTML(n) {
+    const X = 4;
+    const Y = 3.4;
+    let lines = '';
+    for (let c = 0; c <= n; c++) {
+      const a = isoPos(c - 0.5, -0.5, n);
+      const b = isoPos(c - 0.5, n - 0.5, n);
+      lines += `<path d="M${(a.x * X).toFixed(1)} ${(a.y * Y).toFixed(1)}L${(b.x * X).toFixed(1)} ${(b.y * Y).toFixed(1)}"/>`;
+    }
+    for (let r = 0; r <= n; r++) {
+      const a = isoPos(-0.5, r - 0.5, n);
+      const b = isoPos(n - 0.5, r - 0.5, n);
+      lines += `<path d="M${(a.x * X).toFixed(1)} ${(a.y * Y).toFixed(1)}L${(b.x * X).toFixed(1)} ${(b.y * Y).toFixed(1)}"/>`;
+    }
+    return `<svg class="iso-grid-lines" viewBox="0 0 400 340" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <defs><clipPath id="isoGridClip"><path d="M200 26C262 54 346 112 384 148C346 184 262 242 200 270C138 242 54 184 16 148C54 112 138 54 200 26Z"/></clipPath></defs>
+      <g clip-path="url(#isoGridClip)" fill="none" stroke="rgba(16,58,36,.58)" stroke-width="1.2" stroke-dasharray="4 5">${lines}</g>
+    </svg>`;
+  }
+
   function isoCellsHTML(n) {
     let html = '';
     for (let r = 0; r < n; r++) {
       for (let c = 0; c < n; c++) {
         const pos = isoPos(c, r, n);
-        const w = Math.max(4.0, pos.stepX * 1.05);
-        const h = Math.max(3.4, pos.stepY * 1.4);
+        const w = Math.max(3.0, pos.stepX * 0.5);
+        const h = Math.max(2.4, pos.stepY * 0.62);
         html += `<div class="iso-cell" data-cell="${c}-${r}" style="left:${pos.x.toFixed(2)}%;top:${pos.y.toFixed(2)}%;width:${w.toFixed(2)}%;height:${h.toFixed(2)}%"></div>`;
       }
     }
@@ -906,6 +926,7 @@
       <div class="iso-stage">
         <div class="iso-island${arrange ? ' arrange' : ''}" id="iso-island">
           ${SCENERY.isoIsland || ''}
+          ${arrange ? isoGridLinesHTML(n) : ''}
           ${arrange ? isoCellsHTML(n) : ''}
           ${arrange ? isoFootprintsHTML(trees, n) : ''}
           ${isoTreesHTML(trees, n, arrange)}
@@ -1728,7 +1749,7 @@
     delete state._resumed;
   }
 
-  if (state.layoutV < 4) {
+  if (state.layoutV < 5) {
     reflowForest();
     save();
   } else {
