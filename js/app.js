@@ -7,7 +7,7 @@
 
   /* ---------------- constants & utilities ---------------- */
   const STORAGE_KEY = 'forest.pwa.v1';
-  const APP_VERSION = '1.4.0';
+  const APP_VERSION = '1.4.1';
   const DURATIONS = [10, 25, 45, 60, 90];
   const DEFAULT_TAG_SUGGESTIONS = ['Study', 'Work', 'Reading', 'Creative'];
 
@@ -32,10 +32,6 @@
   const treeFootprint = (session) => {
     const m = treeMinutes(session);
     return m >= 90 ? 3 : m >= 45 ? 2 : 1;
-  };
-  const SPECIES_SIZE = {
-    oak: 1, pine: 1.02, maple: 0.96, birch: 0.9, cherry: 0.94, willow: 1.05,
-    baobab: 0.92, palm: 1, bamboo: 0.88, cactus: 0.8, sequoia: 1.08, bonsai: 0.68
   };
 
   const fmtClock = (totalSec) => {
@@ -69,9 +65,8 @@
 
   function treeWidthPct(session) {
     const t = Math.pow(treeMinutes(session) / 180, 0.7);
-    const species = SPECIES_SIZE[session.species] ?? 1;
     const jitter = 0.98 + (hash(session.id + 'width') % 5) / 100;
-    return clamp((6.4 + 15.2 * t) * species * jitter, 8.5, 21.5);
+    return clamp((6.4 + 15.2 * t) * jitter, 8.5, 21.5);
   }
 
   function greeting() {
@@ -124,7 +119,7 @@
     settings: { strict: false, sound: true, grace: 10 },
     achievements: [],
     active: null,
-    layoutV: 3,
+    layoutV: 4,
     gridN: null
   };
 
@@ -336,7 +331,7 @@
     const sorted = [...state.sessions].sort((a, b) => a.endedAt - b.endedAt);
     if (!sorted.length) {
       state.gridN = null;
-      state.layoutV = 3;
+      state.layoutV = 4;
       return 0;
     }
     const area = sorted.reduce((sum, s) => {
@@ -365,7 +360,7 @@
       else delete s.grid;
     }
     state.gridN = n;
-    state.layoutV = 3;
+    state.layoutV = 4;
     return n;
   }
 
@@ -409,8 +404,8 @@
       }
     }
 
-    if (state.layoutV !== 3) {
-      state.layoutV = 3;
+    if (state.layoutV !== 4) {
+      state.layoutV = 4;
       changed = true;
     }
     if (changed && persist) save();
@@ -1733,7 +1728,7 @@
     delete state._resumed;
   }
 
-  if (state.layoutV < 3) {
+  if (state.layoutV < 4) {
     reflowForest();
     save();
   } else {

@@ -37,7 +37,7 @@ The app is a static site. Create a public GitHub repository, upload this folder 
 - Tree artwork scales with session length, so a 90-minute tree is visibly larger than a 10-minute one
 - Packed, canopy-safe placement keeps every tree on the grass island — larger trees claim more space
 - The island grid grows as your forest grows, keeping every tree visible and reachable
-- Species change the artwork and a small size multiplier; focus length is the main driver of tree size
+- Species change the artwork; tree size is driven only by focus length
 - Immersive full-screen focus mode — just the timer, the tree, and a quiet “Give up”
 - Leaving the app during a session withers the tree (strict mode kills instantly)
 - 12 original tree species, unlockable with coins
